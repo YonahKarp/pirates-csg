@@ -223,20 +223,18 @@ function setupShipsAndTreasure(){
     const home = islandById(G.players[p].homeId);
     fleets[p].forEach((f, idx) => {
       const d = shipDef(f.defId);
+      // Bows touching the home island, spread around it, hulls radiating out.
       const ang = Math.atan2(WORLD.h/2 - home.y, WORLD.w/2 - home.x)
-                + (idx - (fleets[p].length-1)/2) * 1.0;
+                + idx * (Math.PI*2 / Math.max(3, fleets[p].length));
       const [len] = SHIP_DIMS[d.masts];
-      const bowDist = home.r + 4;
       const ship = { uid: uidSeq++, defId: f.defId, owner: p,
-        x: home.x + Math.cos(ang)*(bowDist + len/2),
-        y: home.y + Math.sin(ang)*(bowDist + len/2),
-        heading: ang + Math.PI,   // bow touching home, stern out to sea
+        x: home.x + Math.cos(ang)*(home.r + 4 + len/2),
+        y: home.y + Math.sin(ang)*(home.r + 4 + len/2),
+        heading: ang + Math.PI,
         mastsUp: Array(d.masts).fill(true), crew: [...f.crew], treasure: [],
         actionUsed:false, dockedId: home.id, dockedAtTurnStart: home.id,
         pinnedBy:null, towingId:null, towedById:null, ghost:false,
         cannoneerUsed:false, crewKillUsed:false, ignoreHitUsed:false, sunk:false };
-      // heading points bow toward island:
-      ship.heading = ang + Math.PI;
       G.ships.push(ship);
     });
   });
@@ -513,6 +511,13 @@ function draw(){
       c.strokeStyle="#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
       c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(bow.x+dx,bow.y+dy); c.stroke(); c.setLineDash([]);
       c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(bow.x+dx,bow.y+dy,9,0,7); c.fill();
+      // ghost hull at the end of the segment, red if it would overlap
+      const [slen,swid]=SHIP_DIMS[def(ship).masts];
+      const heading=Math.atan2(dy,dx);
+      const gx=bow.x+dx-Math.cos(heading)*slen/2, gy=bow.y+dy-Math.sin(heading)*slen/2;
+      const blocked = !ship.ghost && poseCollides(ship,gx,gy,heading);
+      c.strokeStyle = blocked ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
+      c.beginPath(); c.ellipse(gx,gy,slen/2,swid/2,heading,0,7); c.stroke();
       c.font="bold 26px Georgia"; c.textAlign="center";
       c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
     }
@@ -636,7 +641,7 @@ function startMove(ship){
   G.moveCtx = { shipId: ship.uid, segments: moveSegments(ship), idx: 0,
     schoonerUsed:false, moved:false, captainShot:false };
   ship.dockedId = null;
-  hint(`${def(ship).name}: click to sail each segment from her bow. Segments may be sailed in any order — click a segment chip in the panel to choose it next.`);
+  hint(`${def(ship).name}: click to sail each segment from her bow. The ghost hull shows where she'll end up (red = would overlap). Docked ships usually sail off at an angle. Segments may be sailed in any order.`);
   updateChrome(); draw();
   // segment chips clickable to reorder remaining segments
   document.querySelectorAll(".seg").forEach((el,i)=>{
@@ -696,7 +701,12 @@ function sailSegment(p){
     if (travelled<0) travelled=0;
     if (travelled<step && !hit) hit={type:"edge"};
   }
-  if (travelled>0){
+  if (travelled<=0){
+    // Blocked in that direction: segment (and action) not consumed.
+    hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction, sail a shorter segment, or come about first.`);
+    draw(); return;
+  }
+  {
     const nb={x:bow.x+Math.cos(heading)*travelled, y:bow.y+Math.sin(heading)*travelled};
     ship.x=nb.x-Math.cos(heading)*len/2; ship.y=nb.y-Math.sin(heading)*len/2;
     ship.heading=heading; ctx.moved=true;
@@ -781,7 +791,7 @@ async function finishMove(){
     }
   }
   // Captain: move and then shoot as part of the same move action
-  if (hasCrew(ship,"captain") && mastsUp(ship)>0 &&
+  if (ctx.moved && hasCrew(ship,"captain") && mastsUp(ship)>0 &&
       !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length) && !G.over){
     const shoot = await showModal("Captain",
       `${def(ship).name}'s Captain lets her <b>move and then shoot</b> as part of the same move action. Shoot now?`,
