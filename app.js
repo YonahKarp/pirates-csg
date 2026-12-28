@@ -284,6 +284,17 @@ function shipTouchesIsland(ship, isle){
   return segPointDist(isle, a, b) < isle.r + 2;
 }
 function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + 14; }
+// Canon turning: the movement bar is placed at the bow and may be angled any
+// way it doesn't pass under the ship — about 160° for a curved hull, never a
+// full 180° reversal in one segment.
+function maxTurn(ship){ const [len,wid]=SHIP_DIMS[def(ship).masts];
+  return Math.PI - Math.atan2(wid, len); }
+function angDiff(a,b){ let d=(a-b)%(Math.PI*2);
+  if (d>Math.PI) d-=Math.PI*2; if (d<-Math.PI) d+=Math.PI*2; return d; }
+function clampHeading(ship, heading){
+  const d=angDiff(heading, ship.heading), m=maxTurn(ship);
+  return Math.abs(d)<=m ? heading : ship.heading + Math.sign(d)*m;
+}
 function shipsTouch(a, b){
   if (a===b || a.sunk || b.sunk) return false;
   const [a1,a2]=hullSeg(a), [b1,b2]=hullSeg(b);
@@ -360,7 +371,6 @@ function actionButtons(ship){
     <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot${ship.captainShootPending?" (Captain)":""}</button>
     <button id="act-explore" ${canExplore?"":"disabled"}>🧭 Explore island</button>
     <button id="act-repair" ${canRepair?"":"disabled"}>🔨 Repair mast</button>
-    <button id="act-comeabout" ${canMove?"":"disabled"}>↩️ Come about</button>
     ${hasTag(ship,"ghost") && !ship.actionUsed ?
       `<button id="act-ghost">${ship.ghost?"👻 Ghostly (on)":"👻 Become ghostly"}</button>`:""}
     </div>
@@ -418,7 +428,6 @@ function renderInspector(){
   on("#act-shoot", ()=>startShoot(ship));
   on("#act-explore", ()=>exploreIsland(ship, docked));
   on("#act-repair", ()=>repairShip(ship));
-  on("#act-comeabout", ()=>comeAbout(ship));
   on("#act-ghost", ()=>{ ship.ghost=!ship.ghost;
     log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
     updateChrome(); draw(); });
@@ -485,7 +494,8 @@ function draw(){
       const bow = bowPos(ship);
       const dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
       const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
-      const end={x:bow.x+dx/d*step, y:bow.y+dy/d*step};
+      const h=clampHeading(ship, Math.atan2(dy,dx));
+      const end={x:bow.x+Math.cos(h)*step, y:bow.y+Math.sin(h)*step};
       for (const isle of G.islands)
         if (dist(end,isle) <= isle.r+14 && isle.homeOf!==1-ship.owner)
           dockingIds.add(isle.id);
@@ -551,7 +561,13 @@ function draw(){
       const bow = bowPos(ship);
       let dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
       const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
-      dx=dx/d*step; dy=dy/d*step;
+      const aim=clampHeading(ship, Math.atan2(dy,dx));
+      dx=Math.cos(aim)*step; dy=Math.sin(aim)*step;
+      // allowed turning arc (~160° either way, bar may not pass under hull)
+      c.fillStyle="rgba(255,233,168,.10)";
+      c.beginPath(); c.moveTo(bow.x,bow.y);
+      c.arc(bow.x,bow.y,SEG_LEN[seg],ship.heading-maxTurn(ship),ship.heading+maxTurn(ship));
+      c.closePath(); c.fill();
       c.strokeStyle="#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
       c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(bow.x+dx,bow.y+dy); c.stroke(); c.setLineDash([]);
       c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(bow.x+dx,bow.y+dy,9,0,7); c.fill();
@@ -721,6 +737,8 @@ function sailSegment(p){
   // contact stops the move. (Intermediate hull sweep is not checked, so a
   // docked ship can sail away from her island.)
   function attempt(heading){
+    if (Math.abs(angDiff(heading, ship.heading)) > maxTurn(ship)+1e-9)
+      return {travelled:0, hit:{type:"turn"}};
     const poseAt = t => { const nb={x:bow.x+Math.cos(heading)*t, y:bow.y+Math.sin(heading)*t};
       return { nb, cx:nb.x-Math.cos(heading)*len/2, cy:nb.y-Math.sin(heading)*len/2 }; };
     let travelled=step, hit=null;
@@ -760,7 +778,7 @@ function sailSegment(p){
     }
   }
   if (travelled<=0){
-    hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction, or come about first.`);
+    hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction.`);
     draw(); return;
   }
   {
@@ -863,18 +881,6 @@ function unloadTreasure(ship){
   log(`🪙 ${def(ship).name} unloads ${ship.treasure.length} coin(s) worth <b>${total} gold</b> at home. ` +
       `${PLAYER_NAMES[ship.owner]} now has ${G.players[ship.owner].gold} gold.`);
   ship.treasure = [];
-}
-function comeAbout(ship){
-  const stern=sternPos(ship), [len]=SHIP_DIMS[def(ship).masts];
-  const heading=ship.heading+Math.PI;
-  const cx=stern.x+Math.cos(heading)*len/2, cy=stern.y+Math.sin(heading)*len/2;
-  if (!ship.ghost && poseCollides(ship,cx,cy,heading)){
-    hint("She can't come about into an island or ship."); return;
-  }
-  ship.x=cx; ship.y=cy; ship.heading=heading; ship.actionUsed=true; ship.dockedId=null;
-  towFollow(ship);
-  log(`↩️ ${def(ship).name} comes about.`);
-  updateChrome(); draw();
 }
 function repairShip(ship){
   const i = ship.mastsUp.indexOf(false);
@@ -1174,7 +1180,10 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   <p><b>Turn:</b> each of your ships gets <b>one action</b> — Move, Shoot, Explore
   or Repair. A Captain lets a ship move and then shoot in the same action.</p>
   <p><b>Moving:</b> sail each S/L segment as a straight line from the bow, turning
-  only between segments. Touching an island or ship stops you. Docking at home
+  only between segments. As in the original game, the bar may be angled any way
+  it doesn't pass under the ship — about 160°, never a full 180° reversal in one
+  segment (the pale wedge shows her turning arc). Touching an island or ship
+  stops you. Docking at home
   unloads all treasure. Docking at a wild island lets you explore it next turn
   (immediately with an Explorer, or free if you've explored it before).</p>
   <p><b>Shooting:</b> each standing mast fires its cannon (rank+range, e.g. 2L).
