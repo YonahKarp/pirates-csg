@@ -505,8 +505,12 @@ function draw(){
       c.shadowColor="#37e06b"; c.shadowBlur=18/cam.scale;
       c.beginPath(); c.arc(isle.x,isle.y,isle.r+8,0,7); c.stroke();
       c.restore();
-      c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#37e06b";
-      c.fillText("⚓ docking", isle.x, isle.y-isle.r-24);
+      c.font="bold 24px Georgia"; c.textAlign="center";
+      const label="⚓ docking", lw=c.measureText(label).width+22;
+      c.fillStyle="rgba(8,40,20,.88)";
+      c.beginPath(); c.roundRect(isle.x-lw/2, isle.y-isle.r-58, lw, 34, 9); c.fill();
+      c.fillStyle="#37e06b";
+      c.fillText(label, isle.x, isle.y-isle.r-34);
     }
     if (isle.homeOf!==null){
       c.fillStyle = PLAYER_COLORS[isle.homeOf];
