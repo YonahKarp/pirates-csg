@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pirates CSG — Web</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">🏴‍☠️ Pirates CSG <span class="sub">web · local hotseat</span></div>
+  <div id="turn-banner">Build your fleets</div>
+  <div id="scores"></div>
+  <div class="top-actions">
+    <button id="btn-rules" class="ghost">Rules</button>
+    <button id="btn-fit" class="ghost">Fit ocean</button>
+    <button id="btn-new" class="ghost">New game</button>
+    <button id="btn-end-turn" class="primary" disabled>End turn</button>
+  </div>
+</header>
+
+<main id="layout">
+  <section id="ocean-wrap">
+    <canvas id="ocean"></canvas>
+    <div id="hint"></div>
+    <div id="zoomctl">
+      <button id="zoom-in">+</button><button id="zoom-out">−</button>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="inspector"></div>
+    <div id="log-wrap">
+      <div class="log-title">Captain's log</div>
+      <div id="log"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- Fleet builder -->
+<div id="builder" class="overlay">
+  <div class="sheet builder-sheet">
+    <h1>🏴‍☠️ Pirates CSG</h1>
+    <p class="lede">Two captains, one ocean, 40 points each. Build a fleet, then
+    your opponent chooses your home island — just like the tabletop game.
+    First to bring home <b>16 gold</b> (more than half of 30) wins.</p>
+    <div class="builder-cols">
+      <div class="fleet-col" id="fleet-0"></div>
+      <div class="pool-col">
+        <h2>Ships</h2>
+        <div id="pool"></div>
+      </div>
+      <div class="fleet-col" id="fleet-1"></div>
+    </div>
+    <div class="builder-foot">
+      <button id="btn-presets" class="ghost">Load preset fleets</button>
+      <span id="builder-msg"></span>
+      <button id="btn-start" class="primary big">Set sail →</button>
+    </div>
+    <p class="fine">Original ship stats &amp; abilities. Crew are open information in
+    hotseat play (face-down on the tabletop). Terrain, forts, sea creatures,
+    events and unique treasure are not in v1 yet.</p>
+  </div>
+</div>
+
+<!-- Generic modal -->
+<div id="modal" class="overlay hidden">
+  <div class="sheet modal-sheet">
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+    <div id="modal-actions"></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="assets-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

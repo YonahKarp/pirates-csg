@@ -1,0 +1,1135 @@
+"use strict";
+/* Pirates CSG web — local hotseat. Core Complete Game rules; see README. */
+const WORLD = { w: 2600, h: 1600 };
+const S_LEN = 144, L_LEN = 210;               // L ≈ 1.46 × S (printed bars)
+const SEG_LEN = { S: S_LEN, L: L_LEN };
+const SHIP_DIMS = { 1:[150,62], 2:[185,74], 3:[215,82], 4:[300,86], 5:[335,100] };
+const HULL_IMG = {
+  "1":"1m-sloop-hull.png", "2":"2M-square-hull.png", "3":"3M-square-hull.png",
+  "3schooner":"3m-schooner-hull.png", "4":"4m-square-hull.png",
+  "4schooner":"4m-schooner-hull.png", "5":"5m-square-hull.png",
+};
+const MAST_IMG = {
+  "1":["1m-sloop-mast.png"],
+  "2":["2M-square-mast1.png","2M-square-mast2.png"],
+  "3":["3M-square-mast1.png","3M-square-mast2.png","3M-square-mast1.png"],
+  "3schooner":["3m-schooner-mast1.png","3m-schooner-mast2.png","3m-schooner-mast3.png"],
+  "4":["4m-square-mast1.png","4m-square-mast2.png","4m-square-mast3.png","4m-square-mast4.png"],
+  "4schooner":["4m-schooner-mast1.png","4m-schooner-mast2.png","4m-schooner-mast2.png","4m-schooner-mast4.png"],
+  "5":["5m-square-mast1.png","5m-square-mast2.png","5m-square-mast3.png","5m-square-mast3.png","5m-square-mast5.png"],
+};
+const FLAG_IMG = { Pirate:"flag-pirates.png", England:"flag-england.png", Spain:"flag-spain.png",
+  France:"flag-france.png", America:"flag-america.png", Cursed:"flag-cursed.png" };
+const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
+const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
+const PLAYER_NAMES = ["Captain One", "Captain Two"];
+const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
+
+const $ = s => document.querySelector(s);
+const shipDef = id => SHIPS.find(s => s.id === id);
+const crewDef = id => CREW.find(c => c.id === id);
+const d6 = () => 1 + Math.floor(Math.random() * 6);
+const shuffle = a => { for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const clamp = (v,lo,hi) => Math.max(lo, Math.min(hi, v));
+
+/* ---------- images ---------- */
+const IMG = {};
+function assetSrc(name){ return (window.ASSET_DATA && window.ASSET_DATA[name]) || "assets/"+name; }
+function loadImg(name){ if(!IMG[name]){ const i=new Image(); i.src=assetSrc(name); i.onload=()=>draw(); IMG[name]=i; } return IMG[name]; }
+[...Object.values(HULL_IMG), ...Object.values(MAST_IMG).flat(), ...Object.values(FLAG_IMG),
+ ...ISLAND_IMGS, "coin-top.png","coin-1.png","coin-2.png","coin-3.png","coin-4.png","coin-5.png"]
+ .forEach(loadImg);
+function crewImg(faction, crewId){ return assetSrc((CREW_PREFIX[faction]||"crew_") + crewId + ".png"); }
+
+/* ---------- state ---------- */
+let G = null;               // game state
+let fleets = [[], []];      // builder: [{defId, crew:[ids]}]
+let cam = { x: WORLD.w/2, y: WORLD.h/2, scale: 0.4 };
+let mouseWorld = null;
+let uidSeq = 1;
+
+function newGameState(){
+  return { phase:"chooseHome", chooseFor:0, turn:0, turnNum:1, firstPlayer:0,
+    players:[{gold:0,homeId:null},{gold:0,homeId:null}],
+    ships:[], islands:[], selectedId:null, mode:null, moveCtx:null, over:false, winner:null };
+}
+const sel = () => G && G.ships.find(s => s.uid === G.selectedId);
+const islandById = id => G.islands.find(i => i.id === id);
+const shipById = id => G.ships.find(s => s.uid === id);
+function def(ship){ return shipDef(ship.defId); }
+function hasTag(ship, t){ return def(ship).tags.includes(t); }
+function hasCrew(ship, id){ return ship.crew.includes(id); }
+function mastsUp(ship){ return ship.mastsUp.filter(Boolean).length; }
+function isDerelict(ship){ return mastsUp(ship) === 0 && !hasCrew(ship,"oarsman"); }
+function cargoUsed(ship){
+  return ship.crew.reduce((n,id)=>n+crewDef(id).cargo,0) + ship.treasure.length;
+}
+function cargoFree(ship){ return def(ship).cargo - cargoUsed(ship); }
+function bowPos(ship){ const [len]=SHIP_DIMS[def(ship).masts];
+  return { x: ship.x + Math.cos(ship.heading)*len/2, y: ship.y + Math.sin(ship.heading)*len/2 }; }
+function sternPos(ship){ const [len]=SHIP_DIMS[def(ship).masts];
+  return { x: ship.x - Math.cos(ship.heading)*len/2, y: ship.y - Math.sin(ship.heading)*len/2 }; }
+function mastPos(ship, i){
+  const [len] = SHIP_DIMS[def(ship).masts], n = def(ship).masts;
+  const t = n===1 ? 0.05 : 0.32 - 0.64*(i/(n-1));   // fore -> aft
+  return { x: ship.x + Math.cos(ship.heading)*len*t, y: ship.y + Math.sin(ship.heading)*len*t };
+}
+function log(html){
+  const el = document.createElement("div"); el.innerHTML = html;
+  const box = $("#log"); box.prepend(el);
+  while (box.children.length > 120) box.lastChild.remove();
+}
+function hint(text){ $("#hint").textContent = text || ""; }
+
+/* ---------- modal (promise based) ---------- */
+function showModal(title, bodyHTML, buttons){
+  return new Promise(resolve => {
+    $("#modal-title").textContent = title;
+    $("#modal-body").innerHTML = bodyHTML;
+    const act = $("#modal-actions"); act.innerHTML = "";
+    (buttons && buttons.length ? buttons : [{label:"OK", value:true}]).forEach(b => {
+      const btn = document.createElement("button");
+      btn.textContent = b.label; if (b.primary) btn.className = "primary";
+      btn.onclick = () => { $("#modal").classList.add("hidden"); resolve(b.value); };
+      act.appendChild(btn);
+    });
+    $("#modal").classList.remove("hidden");
+  });
+}
+
+/* ---------- fleet builder ---------- */
+function fleetPoints(p){
+  return fleets[p].reduce((n,f)=> n + shipDef(f.defId).pts +
+    f.crew.reduce((m,id)=>m+crewDef(id).pts,0), 0);
+}
+function fleetProblem(p){
+  if (!fleets[p].length) return PLAYER_NAMES[p] + " needs at least one ship.";
+  if (fleetPoints(p) > 40) return PLAYER_NAMES[p] + " is over 40 points.";
+  for (const f of fleets[p]){
+    const d = shipDef(f.defId);
+    const crewPts = f.crew.reduce((m,id)=>m+crewDef(id).pts,0);
+    if (crewPts > d.pts) return `${d.name}: crew (${crewPts} pts) may not cost more than the ship (${d.pts} pts).`;
+    const cargo = f.crew.reduce((m,id)=>m+crewDef(id).cargo,0);
+    if (cargo > d.cargo) return `${d.name}: crew take ${cargo} cargo, ship holds ${d.cargo}.`;
+  }
+  return null;
+}
+function renderBuilder(){
+  const pool = $("#pool"); pool.innerHTML = "";
+  for (const d of SHIPS){
+    const el = document.createElement("div"); el.className = "pool-ship";
+    el.innerHTML = `<h4>${d.name} <span style="float:right">${d.pts} pts</span></h4>
+      <div>${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.masts} mast${d.masts>1?"s":""} ·
+      cargo ${d.cargo} · move ${d.move.join("+")} · cannons ${d.cannons.join("-")}</div>
+      ${d.ability?`<div class="ability">${d.ability}</div>`:""}
+      <div class="addrow"><button data-add="0">+ ${PLAYER_NAMES[0]}</button>
+      <button data-add="1">+ ${PLAYER_NAMES[1]}</button></div>`;
+    el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+      const p = +b.dataset.add;
+      if (fleets[p].some(f=>f.defId===d.id)){ $("#builder-msg").textContent =
+        `No-duplicates rule: ${PLAYER_NAMES[p]} already has ${d.name}.`; return; }
+      fleets[p].push({defId:d.id, crew:[]}); renderBuilder();
+    });
+    pool.appendChild(el);
+  }
+  [0,1].forEach(p => {
+    const col = $("#fleet-"+p), pts = fleetPoints(p);
+    col.innerHTML = `<h2><span class="owner-tag p${p}">${PLAYER_NAMES[p]}</span>
+      <span class="pts ${pts>40?"over":""}">${pts} / 40 pts</span></h2>`;
+    fleets[p].forEach((f, fi) => {
+      const d = shipDef(f.defId);
+      const el = document.createElement("div"); el.className = "fleet-ship";
+      el.innerHTML = `<h4>${d.name} <span>${d.pts} pts <button data-rm title="Remove ship">✕</button></span></h4>
+        <div>${d.faction} · ${d.masts} masts · cargo ${d.cargo} · ${d.move.join("+")} · ${d.cannons.join("-")}</div>
+        <div class="crewlist">${f.crew.map(id=>{
+          const c=crewDef(id);
+          return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
+        }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
+        <div class="crewadd">${CREW.filter(c=>!f.crew.includes(c.id)).map(c=>
+          `<button data-addcrew="${c.id}" title="${c.ability}">+ ${c.name} (${c.pts})</button>`).join("")}</div>`;
+      el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
+      el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
+        f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });
+      el.querySelectorAll("[data-addcrew]").forEach(b => b.onclick = () => {
+        f.crew.push(b.dataset.addcrew); renderBuilder(); });
+      col.appendChild(el);
+    });
+    if (!fleets[p].length) col.innerHTML += `<p style="opacity:.65">Add ships from the middle column.</p>`;
+  });
+  $("#builder-msg").textContent = fleetProblem(0) || fleetProblem(1) || "";
+}
+function loadPresets(){
+  fleets = [
+    [ {defId:"flying-dutchman", crew:["captain"]},
+      {defId:"banshees-cry", crew:["explorer","helmsman"]},
+      {defId:"adventure", crew:["helmsman"]} ],
+    [ {defId:"le-soleil-royal", crew:["captain"]},
+      {defId:"le-triton", crew:["explorer"]},
+      {defId:"santa-catalina", crew:["helmsman"]} ],
+  ];
+  renderBuilder();
+}
+
+/* ---------- setup ---------- */
+function placeIslands(){
+  // 6 islands on a jittered 3x2 grid: spacing approximates the 3L-6L rule.
+  const cells = [];
+  for (let r=0;r<2;r++) for (let c=0;c<3;c++)
+    cells.push({ x: 430 + c*870 + (Math.random()*260-130),
+                 y: 400 + r*800 + (Math.random()*240-120) });
+  shuffle(cells);
+  return cells.map((pos,i)=>({ id:"isle"+i, x:pos.x, y:pos.y,
+    r: 105 + Math.random()*40, img: ISLAND_IMGS[i % ISLAND_IMGS.length],
+    rot: Math.random()*Math.PI*2, homeOf:null, coins:[], exploredBy:[] }));
+}
+function startGame(){
+  const prob = fleetProblem(0) || fleetProblem(1);
+  if (prob){ $("#builder-msg").textContent = prob; return; }
+  G = newGameState();
+  G.islands = placeIslands();
+  // first player roll-off (reroll ties)
+  let a,b; do { a=d6(); b=d6(); } while (a===b);
+  G.firstPlayer = a>b ? 0 : 1; G.turn = G.firstPlayer;
+  $("#builder").classList.add("hidden");
+  $("#log").innerHTML = "";
+  log(`🎲 First-player roll: ${PLAYER_NAMES[0]} <span class="dice">${a}</span>, ` +
+      `${PLAYER_NAMES[1]} <span class="dice">${b}</span> — ${PLAYER_NAMES[G.firstPlayer]} goes first.`);
+  // Opponent chooses your home island: last player picks first player's home.
+  G.chooseFor = G.firstPlayer;
+  hint(`${PLAYER_NAMES[1-G.chooseFor]}: click an island to choose ${PLAYER_NAMES[G.chooseFor]}'s home island.`);
+  updateChrome(); fitOcean(); draw();
+}
+function chooseHome(island){
+  if (island.homeOf !== null) return;
+  const p = G.chooseFor;
+  island.homeOf = p; G.players[p].homeId = island.id;
+  log(`🏝️ ${PLAYER_NAMES[1-p]} chose ${PLAYER_NAMES[p]}'s home island.`);
+  if (G.players[1-p].homeId === null){
+    G.chooseFor = 1-p;
+    hint(`${PLAYER_NAMES[p]}: click an island to choose ${PLAYER_NAMES[1-p]}'s home island.`);
+  } else {
+    setupShipsAndTreasure();
+  }
+  updateChrome(); draw();
+}
+function setupShipsAndTreasure(){
+  // Treasure: each player contributes 8 coins totalling 15 gold; shuffle all
+  // 16 face-down, 4 to each wild island.
+  const coins = shuffle([...COIN_SET, ...COIN_SET]);
+  const wild = G.islands.filter(i=>i.homeOf===null);
+  wild.forEach((isle,i)=>{ isle.coins = coins.slice(i*4, i*4+4); });
+  [0,1].forEach(p => {
+    const home = islandById(G.players[p].homeId);
+    fleets[p].forEach((f, idx) => {
+      const d = shipDef(f.defId);
+      const ang = Math.atan2(WORLD.h/2 - home.y, WORLD.w/2 - home.x)
+                + (idx - (fleets[p].length-1)/2) * 1.0;
+      const [len] = SHIP_DIMS[d.masts];
+      const bowDist = home.r + 4;
+      const ship = { uid: uidSeq++, defId: f.defId, owner: p,
+        x: home.x + Math.cos(ang)*(bowDist + len/2),
+        y: home.y + Math.sin(ang)*(bowDist + len/2),
+        heading: ang + Math.PI,   // bow touching home, stern out to sea
+        mastsUp: Array(d.masts).fill(true), crew: [...f.crew], treasure: [],
+        actionUsed:false, dockedId: home.id, dockedAtTurnStart: home.id,
+        pinnedBy:null, towingId:null, towedById:null, ghost:false,
+        cannoneerUsed:false, crewKillUsed:false, ignoreHitUsed:false, sunk:false };
+      // heading points bow toward island:
+      ship.heading = ang + Math.PI;
+      G.ships.push(ship);
+    });
+  });
+  G.phase = "play";
+  log(`⚓ Fleets are docked at their home islands. 4 face-down coins on each wild island (30 gold total).`);
+  log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn.`);
+  hint(`${PLAYER_NAMES[G.turn]}: click one of your ships, then give it an action. Each ship gets one action per turn.`);
+  updateChrome(); draw();
+}
+
+/* ---------- geometry / collision ---------- */
+function segPointDist(p, a, b){
+  const vx=b.x-a.x, vy=b.y-a.y, wx=p.x-a.x, wy=p.y-a.y;
+  const t = clamp((wx*vx+wy*vy)/((vx*vx+vy*vy)||1), 0, 1);
+  return Math.hypot(p.x-(a.x+vx*t), p.y-(a.y+vy*t));
+}
+function segSegDist(a,b,c,d){
+  // sample-based, plenty for game purposes
+  let m = Infinity;
+  for (let i=0;i<=10;i++){ const p={x:a.x+(b.x-a.x)*i/10, y:a.y+(b.y-a.y)*i/10};
+    m = Math.min(m, segPointDist(p,c,d)); }
+  for (let i=0;i<=10;i++){ const p={x:c.x+(d.x-c.x)*i/10, y:c.y+(d.y-c.y)*i/10};
+    m = Math.min(m, segPointDist(p,a,b)); }
+  return m;
+}
+function shipRadius(ship){ return SHIP_DIMS[def(ship).masts][1]/2 * 0.82; }
+function hullSeg(ship){ return [sternPos(ship), bowPos(ship)]; }
+function shipTouchesIsland(ship, isle){
+  // Hull centreline vs island edge: a docked ship's bow touches the edge,
+  // and she must be able to sail away from it.
+  const [a,b] = hullSeg(ship);
+  return segPointDist(isle, a, b) < isle.r + 2;
+}
+function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + 14; }
+function shipsTouch(a, b){
+  if (a===b || a.sunk || b.sunk) return false;
+  const [a1,a2]=hullSeg(a), [b1,b2]=hullSeg(b);
+  return segSegDist(a1,a2,b1,b2) < shipRadius(a)+shipRadius(b);
+}
+function bowTouchesShip(ship, other){
+  const [a,b] = hullSeg(other);
+  return segPointDist(bowPos(ship), a, b) < shipRadius(other) + 12;
+}
+function poseCollides(ship, x, y, heading){
+  const ghost = { ...ship, x, y, heading };
+  if (x<40||y<40||x>WORLD.w-40||y>WORLD.h-40) return {type:"edge"};
+  for (const isle of G.islands) if (shipTouchesIsland(ghost, isle)) return {type:"island", isle};
+  for (const o of G.ships){
+    if (o.uid===ship.uid || o.sunk || o.uid===ship.towingId) continue;
+    if (shipsTouch(ghost, o)) return {type:"ship", ship:o};
+  }
+  return null;
+}
+function lineBlocked(from, to, ignoreShip, alsoIgnore){
+  for (const isle of G.islands)
+    if (segPointDist(isle, from, to) < isle.r*0.92) return true;
+  for (const o of G.ships){
+    if (o.sunk || o===ignoreShip || o===alsoIgnore) continue;
+    const [a,b]=hullSeg(o);
+    if (segSegDist(from,to,a,b) < shipRadius(o)*0.9) return true;
+  }
+  return false;
+}
+
+/* ---------- chrome / inspector ---------- */
+function updateChrome(){
+  const banner = $("#turn-banner"), scores = $("#scores");
+  if (!G){ banner.textContent = "Build your fleets"; scores.innerHTML=""; return; }
+  if (G.phase==="chooseHome") banner.textContent = "Choosing home islands";
+  else if (G.over) banner.textContent = `🏆 ${PLAYER_NAMES[G.winner]} wins!`;
+  else banner.textContent = `${PLAYER_NAMES[G.turn]}'s turn · round ${G.turnNum}`;
+  scores.innerHTML = [0,1].map(p =>
+    `<span class="score-chip ${G.phase==="play"&&G.turn===p&&!G.over?"active":""}">
+     <span style="color:${PLAYER_COLORS[p]}">●</span> ${PLAYER_NAMES[p]}: 🪙 ${G.players[p].gold} / 16</span>`).join("");
+  $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode);
+  renderInspector();
+}
+function cannonLabel(ship){
+  return def(ship).cannons.map((c,i)=> ship.mastsUp[i] ? c : "✕").join("-");
+}
+function actionButtons(ship){
+  if (G.phase!=="play" || G.over || ship.owner!==G.turn || ship.sunk) return "";
+  if (G.mode==="move" && G.moveCtx && G.moveCtx.shipId===ship.uid){
+    const ctx = G.moveCtx;
+    return `<div class="segments">${ctx.segments.map((s,i)=>
+      `<span class="seg ${i<ctx.idx?"done":i===ctx.idx?"current":""}">${s}</span>`).join("")}</div>
+      <p style="font-size:13px;margin:4px 0">Click on the ocean to sail the highlighted
+      segment (straight line from the bow; you may sail less than the full ${ctx.segments[ctx.idx]||""}).
+      Contact with an island or ship stops the move.</p>
+      <div class="actions">
+      ${hasTag(ship,"schooner") && !ctx.schoonerUsed && ctx.idx>0 ?
+        `<button id="act-schooner">Rotate on stern (Schooner)</button>`:""}
+      <button id="act-done-move" class="primary">Done moving</button></div>`;
+  }
+  if (G.mode) return `<p style="font-size:13px">Finish the current action first.</p>`;
+  const derelict = isDerelict(ship);
+  const docked = ship.dockedId ? islandById(ship.dockedId) : null;
+  const pinned = ship.pinnedBy && isPinned(ship);
+  const canMove = !ship.actionUsed && !derelict && !pinned;
+  const canShoot = !ship.actionUsed && mastsUp(ship)>0 &&
+    !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length);
+  const canExplore = !ship.actionUsed && docked && docked.homeOf===null &&
+    ship.dockedAtTurnStart===docked.id;
+  const canRepair = !ship.actionUsed && mastsUp(ship)<def(ship).masts &&
+    (hasCrew(ship,"shipwright") || (docked && docked.homeOf===ship.owner));
+  return `<div class="actions">
+    <button id="act-move" ${canMove?"":"disabled"}>⛵ Move (${moveSegments(ship).join("+")})</button>
+    <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot</button>
+    <button id="act-explore" ${canExplore?"":"disabled"}>🧭 Explore island</button>
+    <button id="act-repair" ${canRepair?"":"disabled"}>🔨 Repair mast</button>
+    <button id="act-comeabout" ${canMove?"":"disabled"}>↩️ Come about</button>
+    ${hasTag(ship,"ghost") && !ship.actionUsed ?
+      `<button id="act-ghost">${ship.ghost?"👻 Ghostly (on)":"👻 Become ghostly"}</button>`:""}
+    </div>
+    ${ship.actionUsed?'<p style="font-size:13px;opacity:.7">This ship has acted this turn.</p>':""}
+    ${pinned?'<p style="font-size:13px">📌 Pinned — she cannot move until the other ship moves away or is derelict.</p>':""}
+    ${derelict?'<p style="font-size:13px">🪵 Derelict — no masts. She may only explore or repair, and can be towed (captured) or sunk by one more hit.</p>':""}`;
+}
+function renderInspector(){
+  const box = $("#inspector");
+  const ship = sel();
+  if (!G || G.phase==="chooseHome"){
+    box.innerHTML = `<div class="card"><h3>How setup works</h3>
+      <p style="font-size:14px">Six islands, 4 wild with treasure. Each captain's
+      <b>opponent</b> chooses their home island. Ships start with bows touching
+      home, where they can't be shot at.</p></div>`;
+    return;
+  }
+  if (!ship){
+    const mine = G.ships.filter(s=>s.owner===G.turn && !s.sunk);
+    box.innerHTML = `<div class="card"><h3>${PLAYER_NAMES[G.turn]}'s fleet</h3>
+      ${mine.map(s=>`<div class="crewline" data-pick="${s.uid}" style="cursor:pointer">
+        ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts,
+        cannons ${cannonLabel(s)}${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
+        ${s.dockedId?", docked":""}</div>`).join("")}
+      <p style="font-size:13px;opacity:.75">Click a ship on the ocean (or here) to inspect and act.
+      Measuring is always allowed: S = short bar, L = long bar.</p></div>`;
+    box.querySelectorAll("[data-pick]").forEach(el=>el.onclick=()=>{
+      G.selectedId=+el.dataset.pick; updateChrome(); draw(); });
+    return;
+  }
+  const d = def(ship), docked = ship.dockedId ? islandById(ship.dockedId) : null;
+  box.innerHTML = `<div class="card">
+    <h3>${d.name} <span class="owner-tag p${ship.owner}">${PLAYER_NAMES[ship.owner]}</span></h3>
+    <div class="meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.pts} pts</div>
+    <div class="statrow"><span>⛵ Move <b>${moveSegments(ship).join("+")}</b></span>
+      <span>📦 Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
+      <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
+    <div class="masts">${d.cannons.map((c,i)=>
+      `<span class="mast ${ship.mastsUp[i]?"":"lost"}">Mast ${i+1}: ${c}</span>`).join("")}</div>
+    ${d.ability?`<div class="ability">${d.ability}</div>`:""}
+    ${ship.crew.length?`<div>${ship.crew.map(id=>{const c=crewDef(id);
+      return `<div class="crewline"><img src="${crewImg(d.faction,id)}" alt=""
+        style="width:34px;vertical-align:middle;border-radius:4px">
+        <b>${c.name}</b> (${c.pts} pts) — ${c.ability}</div>`;}).join("")}</div>`:
+      '<div class="crewline" style="opacity:.65">No crew aboard.</div>'}
+    ${docked?`<div class="cargoline">⚓ Docked at ${docked.homeOf===null?"a wild island":
+      docked.homeOf===ship.owner?"her home island":"an enemy home island"}.</div>`:""}
+    ${ship.towingId?`<div class="cargoline">🪢 Towing ${def(shipById(ship.towingId)).name} (captured).</div>`:""}
+    ${actionButtons(ship)}
+  </div>`;
+  const on = (id,fn)=>{ const el=$(id); if(el) el.onclick=fn; };
+  on("#act-move", ()=>startMove(ship));
+  on("#act-shoot", ()=>startShoot(ship));
+  on("#act-explore", ()=>exploreIsland(ship, docked));
+  on("#act-repair", ()=>repairShip(ship));
+  on("#act-comeabout", ()=>comeAbout(ship));
+  on("#act-ghost", ()=>{ ship.ghost=!ship.ghost;
+    log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
+    updateChrome(); draw(); });
+  on("#act-done-move", ()=>finishMove());
+  on("#act-schooner", ()=>{ G.mode="schooner";
+    hint("Schooner: click the direction her bow should swing to, rotating on her stern."); draw(); });
+}
+function isPinned(ship){
+  if (!ship.pinnedBy || hasTag(ship,"cannotBePinned")) return false;
+  const other = shipById(ship.pinnedBy);
+  if (!other || other.sunk || mastsUp(other)===0) { ship.pinnedBy=null; return false; }
+  if (!bowTouchesShip(ship, other)) { ship.pinnedBy=null; return false; }
+  return true;
+}
+function moveSegments(ship){
+  let segs;
+  if (ship.towingId) segs = ["S"];
+  else if (mastsUp(ship)===0 && hasCrew(ship,"oarsman")) segs = ["S"];
+  else if (hasTag(ship,"slowAtCargoLimit") && cargoFree(ship)<=0) segs = ["S"];
+  else segs = [...def(ship).move];
+  if (hasCrew(ship,"helmsman")) segs.push("S");
+  return segs;
+}
+
+/* ---------- rendering ---------- */
+const canvas = $("#ocean"), ctx2d = canvas.getContext("2d");
+function resize(){
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width = r.width * devicePixelRatio; canvas.height = r.height * devicePixelRatio;
+  draw();
+}
+function fitOcean(){
+  const r = canvas.parentElement.getBoundingClientRect();
+  cam.scale = Math.min(r.width/(WORLD.w+120), r.height/(WORLD.h+120));
+  cam.x = WORLD.w/2; cam.y = WORLD.h/2; draw();
+}
+function toWorld(px, py){
+  const r = canvas.getBoundingClientRect();
+  return { x: cam.x + (px-r.left-r.width/2)/cam.scale,
+           y: cam.y + (py-r.top-r.height/2)/cam.scale };
+}
+function draw(){
+  if (!canvas.width) return;
+  const c = ctx2d, W = canvas.width/devicePixelRatio, H = canvas.height/devicePixelRatio;
+  c.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  const grad = c.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#17617c"); grad.addColorStop(1,"#0d4258");
+  c.fillStyle = grad; c.fillRect(0,0,W,H);
+  c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
+  // ocean bounds + wave speckles
+  c.strokeStyle="rgba(255,255,255,.35)"; c.lineWidth=3/cam.scale;
+  c.strokeRect(0,0,WORLD.w,WORLD.h);
+  c.fillStyle="rgba(255,255,255,.10)";
+  for (let i=0;i<260;i++){
+    const x=(i*977)%WORLD.w, y=(i*613)%WORLD.h;
+    c.fillRect(x,y,26,3);
+  }
+  if (!G) return;
+  // islands
+  for (const isle of G.islands){
+    const img = loadImg(isle.img);
+    c.save(); c.translate(isle.x,isle.y); c.rotate(isle.rot);
+    if (img.complete && img.naturalWidth)
+      c.drawImage(img, -isle.r*1.25, -isle.r*0.95, isle.r*2.5, isle.r*1.9);
+    else { c.fillStyle="#d9c08a"; c.beginPath(); c.arc(0,0,isle.r,0,7); c.fill(); }
+    c.restore();
+    if (isle.homeOf!==null){
+      c.fillStyle = PLAYER_COLORS[isle.homeOf];
+      c.strokeStyle="#fff"; c.lineWidth=3;
+      c.beginPath(); c.arc(isle.x, isle.y-isle.r-16, 17, 0, 7); c.fill(); c.stroke();
+      c.fillStyle="#1d1710"; c.font="bold 19px Georgia"; c.textAlign="center";
+      c.fillText("🪙"+G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-9);
+      c.font="bold 21px Georgia"; c.fillStyle="#fff";
+      c.fillText(PLAYER_NAMES[isle.homeOf]+"'s home", isle.x, isle.y+isle.r+30);
+    } else if (isle.coins.length){
+      const coin = loadImg("coin-top.png");
+      isle.coins.forEach((_,i)=>{
+        const a=i/isle.coins.length*Math.PI*2;
+        const x=isle.x+Math.cos(a)*34, y=isle.y+Math.sin(a)*26;
+        if (coin.complete) c.drawImage(coin,x-19,y-19,38,38);
+      });
+    }
+    if (isle.exploredBy.length){
+      c.font="17px Georgia"; c.textAlign="center"; c.fillStyle="#fff";
+      c.fillText("explored by "+isle.exploredBy.map(p=>PLAYER_NAMES[p]).join(", "),
+        isle.x, isle.y+isle.r+28);
+    }
+  }
+  // shoot range rings
+  const s = sel();
+  if (G.mode==="shoot" && s){
+    for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
+      c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
+      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+60,0,7); c.stroke(); c.setLineDash([]);
+      c.fillStyle="#ffe9a8"; c.font="bold 24px Georgia"; c.textAlign="center";
+      c.fillText(label, s.x, s.y-r-68);
+    }
+  }
+  // move preview
+  if (G.mode==="move" && G.moveCtx && mouseWorld){
+    const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
+    if (ship && seg){
+      const bow = bowPos(ship);
+      let dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
+      const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
+      dx=dx/d*step; dy=dy/d*step;
+      c.strokeStyle="#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
+      c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(bow.x+dx,bow.y+dy); c.stroke(); c.setLineDash([]);
+      c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(bow.x+dx,bow.y+dy,9,0,7); c.fill();
+      c.font="bold 26px Georgia"; c.textAlign="center";
+      c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
+    }
+  }
+  // ships (towed first)
+  const ordered = [...G.ships].sort((a,b)=>(a.towedById?0:1)-(b.towedById?0:1));
+  for (const ship of ordered) if (!ship.sunk) drawShip(c, ship);
+}
+function drawShip(c, ship){
+  const d = def(ship), [len, wid] = SHIP_DIMS[d.masts];
+  const key = d.masts + (hasTag(ship,"schooner") && MAST_IMG[d.masts+"schooner"] ? "schooner" : "");
+  c.save(); c.translate(ship.x, ship.y);
+  // owner ring + selection
+  c.strokeStyle = PLAYER_COLORS[ship.owner]; c.lineWidth = 5;
+  c.globalAlpha = ship.actionUsed && G.phase==="play" && ship.owner===G.turn ? 0.35 : 0.9;
+  c.beginPath(); c.ellipse(0,0,len/2+12,wid/2+14,ship.heading,0,7); c.stroke();
+  c.globalAlpha = ship.ghost ? 0.55 : 1;
+  if (G.selectedId===ship.uid){
+    c.strokeStyle="#ffe9a8"; c.lineWidth=4; c.setLineDash([14,9]);
+    c.beginPath(); c.ellipse(0,0,len/2+24,wid/2+26,ship.heading,0,7); c.stroke(); c.setLineDash([]);
+  }
+  c.rotate(ship.heading);
+  const hull = loadImg(HULL_IMG[key] || HULL_IMG[d.masts]);
+  if (hull.complete && hull.naturalWidth) c.drawImage(hull,-len/2,-wid/2,len,wid);
+  else { c.fillStyle="#7a5230"; c.beginPath(); c.ellipse(0,0,len/2,wid/2,0,0,7); c.fill(); }
+  // masts / sails fore -> aft
+  const mastImgs = MAST_IMG[key] || MAST_IMG[d.masts];
+  for (let i=0;i<d.masts;i++){
+    const t = d.masts===1 ? 0.05 : 0.32 - 0.64*(i/(d.masts-1));
+    const mx = len*t;
+    if (ship.mastsUp[i]){
+      const img = loadImg(mastImgs[i]);
+      const mw = wid*0.95, mh = wid*1.55;
+      if (img.complete && img.naturalWidth) c.drawImage(img, mx-mw/2, -mh/2, mw, mh);
+      else { c.fillStyle="#f3ead8"; c.fillRect(mx-4,-wid/2,8,wid); }
+    } else {
+      c.strokeStyle="#3a2a18"; c.lineWidth=6;
+      c.beginPath(); c.moveTo(mx,-wid*0.32); c.lineTo(mx+16,wid*0.30); c.stroke();
+    }
+  }
+  const flag = loadImg(FLAG_IMG[d.faction]);
+  if (flag.complete && flag.naturalWidth) c.drawImage(flag, -len/2+4, -34, 44, 27);
+  c.restore();
+  // label
+  c.save(); c.translate(ship.x, ship.y);
+  c.font="bold 23px Georgia"; c.textAlign="center";
+  c.fillStyle="rgba(10,25,35,.75)";
+  const label = d.name + (ship.treasure.length?`  🪙×${ship.treasure.length}`:"") +
+    (isDerelict(ship)?"  (derelict)":"");
+  const w = c.measureText(label).width + 18;
+  c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
+  c.fillStyle="#fff"; c.fillText(label, 0, wid/2+39);
+  c.restore();
+}
+
+/* ---------- input ---------- */
+let drag = null;
+canvas.addEventListener("pointerdown", e=>{
+  drag = { x:e.clientX, y:e.clientY, camX:cam.x, camY:cam.y, moved:false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e=>{
+  mouseWorld = toWorld(e.clientX, e.clientY);
+  if (drag){
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    if (Math.hypot(dx,dy)>6) drag.moved=true;
+    if (drag.moved && G && G.mode!=="move"){
+      cam.x = drag.camX - dx/cam.scale; cam.y = drag.camY - dy/cam.scale;
+    }
+  }
+  draw();
+});
+canvas.addEventListener("pointerup", e=>{
+  const wasDrag = drag && drag.moved; drag = null;
+  if (wasDrag || !G) return;
+  handleClick(toWorld(e.clientX, e.clientY));
+});
+canvas.addEventListener("wheel", e=>{
+  e.preventDefault();
+  const before = toWorld(e.clientX, e.clientY);
+  cam.scale = clamp(cam.scale * (e.deltaY<0?1.14:0.88), 0.12, 2.2);
+  const after = toWorld(e.clientX, e.clientY);
+  cam.x += before.x-after.x; cam.y += before.y-after.y; draw();
+}, { passive:false });
+$("#zoom-in").onclick = ()=>{ cam.scale=clamp(cam.scale*1.25,0.12,2.2); draw(); };
+$("#zoom-out").onclick = ()=>{ cam.scale=clamp(cam.scale*0.8,0.12,2.2); draw(); };
+$("#btn-fit").onclick = fitOcean;
+
+function shipAt(p){
+  let best=null, bestD=1e9;
+  for (const s of G.ships){
+    if (s.sunk) continue;
+    const [a,b]=hullSeg(s), d=segPointDist(p,a,b);
+    if (d < shipRadius(s)+26 && d<bestD){ best=s; bestD=d; }
+  }
+  return best;
+}
+function islandAt(p){ return G.islands.find(i=>dist(p,i) < i.r*1.15); }
+function handleClick(p){
+  if (G.phase==="chooseHome"){
+    const isle = islandAt(p); if (isle) chooseHome(isle);
+    return;
+  }
+  if (G.over) return;
+  if (G.mode==="move"){ sailSegment(p); return; }
+  if (G.mode==="schooner"){ schoonerRotate(p); return; }
+  if (G.mode==="shoot"){
+    const target = shipAt(p);
+    if (target && target.owner!==G.turn) resolveShoot(sel(), target);
+    else if (target) hint("You cannot shoot at ships in your own fleet. Click an enemy ship, or press Shoot again to cancel.");
+    return;
+  }
+  const ship = shipAt(p);
+  G.selectedId = ship ? ship.uid : null;
+  updateChrome(); draw();
+}
+
+/* ---------- actions ---------- */
+function startMove(ship){
+  G.mode = "move";
+  G.moveCtx = { shipId: ship.uid, segments: moveSegments(ship), idx: 0,
+    schoonerUsed:false, moved:false, captainShot:false };
+  ship.dockedId = null;
+  hint(`${def(ship).name}: click to sail each segment from her bow. Segments may be sailed in any order — click a segment chip in the panel to choose it next.`);
+  updateChrome(); draw();
+  // segment chips clickable to reorder remaining segments
+  document.querySelectorAll(".seg").forEach((el,i)=>{
+    el.style.cursor="pointer"; el.title="Sail this segment next";
+    el.onclick=()=>{ const ctx=G.moveCtx;
+      if (i>ctx.idx){ [ctx.segments[ctx.idx],ctx.segments[i]]=[ctx.segments[i],ctx.segments[ctx.idx]];
+        updateChrome(); startMoveChips(); draw(); } };
+  });
+}
+function startMoveChips(){ /* rebind after re-render */
+  document.querySelectorAll(".seg").forEach((el,i)=>{
+    el.style.cursor="pointer";
+    el.onclick=()=>{ const ctx=G.moveCtx; if(!ctx) return;
+      if (i>ctx.idx){ [ctx.segments[ctx.idx],ctx.segments[i]]=[ctx.segments[i],ctx.segments[ctx.idx]];
+        updateChrome(); startMoveChips(); draw(); } };
+  });
+}
+function sailSegment(p){
+  const ctx = G.moveCtx, ship = shipById(ctx.shipId);
+  const seg = ctx.segments[ctx.idx]; if (!seg) return;
+  const bow = bowPos(ship);
+  let dx=p.x-bow.x, dy=p.y-bow.y;
+  const d=Math.hypot(dx,dy); if (d<8) return;
+  const step=Math.min(d, SEG_LEN[seg]);
+  const heading=Math.atan2(dy,dx), [len]=SHIP_DIMS[def(ship).masts];
+  // Tabletop movement is pick-up-and-place along the bar: the bow may not
+  // pass through an island/ship, the final pose may not overlap one, and
+  // contact stops the move. (Intermediate hull sweep is not checked, so a
+  // docked ship can sail away from her island.)
+  const poseAt = t => { const nb={x:bow.x+Math.cos(heading)*t, y:bow.y+Math.sin(heading)*t};
+    return { nb, cx:nb.x-Math.cos(heading)*len/2, cy:nb.y-Math.sin(heading)*len/2 }; };
+  let travelled=step, hit=null;
+  if (ship.ghost){
+    const {cx,cy}=poseAt(step);
+    if (cx<40||cy<40||cx>WORLD.w-40||cy>WORLD.h-40){ hit={type:"edge"}; travelled=0; }
+    else if (poseCollides(ship,cx,cy,heading)){
+      hint("A ghost ship cannot end her move overlapping an island or ship. Choose a shorter segment.");
+      return;
+    }
+  } else {
+    // bow path blocked?
+    for (let t=6;t<=step;t+=6){
+      const {nb}=poseAt(t);
+      const isle=G.islands.find(i=>dist(nb,i)<i.r+2);
+      const other=G.ships.find(o=>o.uid!==ship.uid&&!o.sunk&&o.uid!==ship.towingId&&
+        segPointDist(nb,...hullSeg(o))<shipRadius(o)+4);
+      if (isle||other){ travelled=Math.max(0,t-6);
+        hit=isle?{type:"island",isle}:{type:"ship",ship:other}; break; }
+    }
+    // final pose overlap? back off until clear (contact)
+    while (travelled>0){
+      const {cx,cy}=poseAt(travelled);
+      const c=poseCollides(ship,cx,cy,heading);
+      if (!c) break;
+      hit=hit||c; travelled-=6;
+    }
+    if (travelled<0) travelled=0;
+    if (travelled<step && !hit) hit={type:"edge"};
+  }
+  if (travelled>0){
+    const nb={x:bow.x+Math.cos(heading)*travelled, y:bow.y+Math.sin(heading)*travelled};
+    ship.x=nb.x-Math.cos(heading)*len/2; ship.y=nb.y-Math.sin(heading)*len/2;
+    ship.heading=heading; ctx.moved=true;
+    towFollow(ship);
+  }
+  ctx.idx++;
+  if (hit){
+    log(`⛵ ${def(ship).name} ${hit.type==="island"?"touches an island":hit.type==="ship"?"touches "+def(hit.ship).name:"reaches the edge of the ocean"} and stops.`);
+    ctx.idx = ctx.segments.length;   // contact ends the move
+  }
+  if (ctx.idx>=ctx.segments.length) finishMove();
+  else { updateChrome(); startMoveChips(); draw(); }
+}
+function towFollow(ship){
+  if (!ship.towingId) return;
+  const towed = shipById(ship.towingId); if (!towed) return;
+  const stern = sternPos(ship), [tlen]=SHIP_DIMS[def(towed).masts];
+  towed.heading = ship.heading;
+  towed.x = stern.x - Math.cos(ship.heading)*(tlen/2+6);
+  towed.y = stern.y - Math.sin(ship.heading)*(tlen/2+6);
+  towed.dockedId = null;
+}
+function schoonerRotate(p){
+  const ctx=G.moveCtx, ship=shipById(ctx.shipId);
+  const stern=sternPos(ship), [len]=SHIP_DIMS[def(ship).masts];
+  const heading=Math.atan2(p.y-stern.y, p.x-stern.x);
+  const cx=stern.x+Math.cos(heading)*len/2, cy=stern.y+Math.sin(heading)*len/2;
+  if (!ship.ghost && poseCollides(ship,cx,cy,heading)){
+    hint("She can't rotate into an island or ship. Click another direction."); return;
+  }
+  ship.x=cx; ship.y=cy; ship.heading=heading; ctx.schoonerUsed=true; ctx.moved=true;
+  towFollow(ship);
+  log(`⛵ ${def(ship).name} rotates on her stern (Schooner).`);
+  G.mode="move"; updateChrome(); startMoveChips(); draw();
+}
+async function finishMove(){
+  const ctx=G.moveCtx, ship=shipById(ctx.shipId);
+  G.mode=null; G.moveCtx=null;
+  ship.actionUsed=true;
+  // docking?
+  let docked=null;
+  if (!ship.ghost){
+    for (const isle of G.islands){
+      if (bowTouchesIsland(ship,isle) && isle.homeOf!==1-ship.owner){ docked=isle; break; }
+      if (bowTouchesIsland(ship,isle) && isle.homeOf===1-ship.owner)
+        log(`🚫 ${def(ship).name} cannot dock at the enemy home island.`);
+    }
+  }
+  ship.dockedId = docked ? docked.id : null;
+  if (docked){
+    log(`⚓ ${def(ship).name} docks at ${docked.homeOf===ship.owner?"her home island":"a wild island"}.`);
+    if (ship.towingId){ const t=shipById(ship.towingId); if(t) t.dockedId=docked.id; }
+    if (docked.homeOf===ship.owner) unloadTreasure(ship);
+    if (checkWin()) { updateChrome(); draw(); return; }
+    // free explore: own token, or Explorer crew dock-and-explore
+    if (docked.homeOf===null && docked.coins.length &&
+        (docked.exploredBy.includes(ship.owner) || hasCrew(ship,"explorer"))){
+      await exploreIsland(ship, docked, true);
+    }
+  }
+  // ram?
+  if (!ship.ghost && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
+    const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && bowTouchesShip(ship,o));
+    if (victim && ctx.moved) await resolveRam(ship, victim);
+  }
+  // tow a derelict?
+  if (!ship.ghost && !ship.towingId){
+    const der = G.ships.find(o=>o.uid!==ship.uid && !o.sunk && mastsUp(o)===0 &&
+      !o.towedById && shipsTouch(ship,o) &&
+      segPointDist(bowPos(o), ...hullSeg(ship)) < shipRadius(ship)+30);
+    if (der){
+      const yes = await showModal("Tow the derelict?",
+        `${def(ship).name} is touching the bow of the derelict <b>${def(der).name}</b>.
+         Towing captures her — ship, crew and treasure join ${PLAYER_NAMES[ship.owner]}'s fleet
+         immediately. While towing, ${def(ship).name}'s base move becomes S.`,
+        [{label:"Leave her",value:false},{label:"Tow & capture",value:true,primary:true}]);
+      if (yes){
+        der.owner=ship.owner; der.towedById=ship.uid; ship.towingId=der.uid;
+        der.actionUsed=true; towFollow(ship);
+        log(`🪢 ${def(ship).name} tows and captures ${def(der).name}!`);
+      }
+    }
+  }
+  // Captain: move and then shoot as part of the same move action
+  if (hasCrew(ship,"captain") && mastsUp(ship)>0 &&
+      !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length) && !G.over){
+    const shoot = await showModal("Captain",
+      `${def(ship).name}'s Captain lets her <b>move and then shoot</b> as part of the same move action. Shoot now?`,
+      [{label:"No",value:false},{label:"Shoot!",value:true,primary:true}]);
+    if (shoot){ G.mode="shoot"; G.captainShotFor=ship.uid;
+      hint(`${def(ship).name}: click an enemy ship in range to fire her cannons.`);
+      updateChrome(); draw(); return; }
+  }
+  hint(""); updateChrome(); draw();
+}
+function unloadTreasure(ship){
+  if (!ship.treasure.length) return;
+  const total = ship.treasure.reduce((a,b)=>a+b,0);
+  G.players[ship.owner].gold += total;
+  log(`🪙 ${def(ship).name} unloads ${ship.treasure.length} coin(s) worth <b>${total} gold</b> at home. ` +
+      `${PLAYER_NAMES[ship.owner]} now has ${G.players[ship.owner].gold} gold.`);
+  ship.treasure = [];
+}
+function comeAbout(ship){
+  const stern=sternPos(ship), [len]=SHIP_DIMS[def(ship).masts];
+  const heading=ship.heading+Math.PI;
+  const cx=stern.x+Math.cos(heading)*len/2, cy=stern.y+Math.sin(heading)*len/2;
+  if (!ship.ghost && poseCollides(ship,cx,cy,heading)){
+    hint("She can't come about into an island or ship."); return;
+  }
+  ship.x=cx; ship.y=cy; ship.heading=heading; ship.actionUsed=true; ship.dockedId=null;
+  towFollow(ship);
+  log(`↩️ ${def(ship).name} comes about.`);
+  updateChrome(); draw();
+}
+function repairShip(ship){
+  const i = ship.mastsUp.indexOf(false);
+  if (i<0) return;
+  ship.mastsUp[i]=true; ship.actionUsed=true;
+  log(`🔨 ${def(ship).name} repairs mast ${i+1} (${def(ship).cannons[i]}).`);
+  updateChrome(); draw();
+}
+async function exploreIsland(ship, isle, free=false){
+  if (!free) ship.actionUsed=true;
+  if (!isle.exploredBy.includes(ship.owner)) isle.exploredBy.push(ship.owner);
+  if (!isle.coins.length){
+    log(`🧭 ${def(ship).name} explores — no treasure left on this island.`);
+    updateChrome(); draw(); return;
+  }
+  const freeCargo = cargoFree(ship);
+  const picked = new Set();
+  await new Promise(resolve=>{
+    $("#modal-title").textContent = `🧭 ${def(ship).name} explores`;
+    $("#modal-body").innerHTML =
+      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure (other captain, avert your eyes!).
+       Cargo space free: <b>${freeCargo}</b>. Click coins to load them; the rest stay face-down.</p>
+       <div class="coin-pick">${isle.coins.map((v,i)=>
+         `<div class="coin" data-i="${i}" title="${v} gold">${v}</div>`).join("")}</div>
+       <p id="coin-msg"></p>`;
+    const act=$("#modal-actions"); act.innerHTML="";
+    const done=document.createElement("button"); done.className="primary";
+    done.textContent="Load selected coins";
+    done.onclick=()=>{ $("#modal").classList.add("hidden"); resolve(); };
+    act.appendChild(done);
+    document.querySelectorAll(".coin").forEach(el=>el.onclick=()=>{
+      const i=+el.dataset.i;
+      if (picked.has(i)){ picked.delete(i); el.classList.remove("sel"); }
+      else if (picked.size<freeCargo){ picked.add(i); el.classList.add("sel"); }
+      else $("#coin-msg").textContent="Cargo hold is full — crew and treasure share the space.";
+    });
+    $("#modal").classList.remove("hidden");
+  });
+  const taken=[...picked].sort((a,b)=>b-a).map(i=>isle.coins.splice(i,1)[0]);
+  ship.treasure.push(...taken);
+  log(`🧭 ${def(ship).name} explores and loads ${taken.length} coin(s). ${isle.coins.length} coin(s) remain on the island.`);
+  updateChrome(); draw();
+}
+
+/* ---------- shooting ---------- */
+function startShoot(ship){
+  if (G.mode==="shoot"){ G.mode=null; hint(""); updateChrome(); draw(); return; }
+  G.mode="shoot";
+  hint(`${def(ship).name}: click an enemy ship. Each standing mast fires its cannon if the target is in range with a clear line of fire. Click Shoot again to cancel.`);
+  updateChrome(); draw();
+}
+function cannonShots(ship, target){
+  const shots=[];
+  def(ship).cannons.forEach((c,i)=>{
+    if (!ship.mastsUp[i]) return;
+    const rank=+c[0], range=SEG_LEN[c[1]], from=mastPos(ship,i);
+    const [a,b]=hullSeg(target);
+    const inRange = segPointDist(from,a,b) <= range + shipRadius(target)*0.4;
+    const blocked = lineBlocked(from, {x:target.x,y:target.y}, target, ship);
+    shots.push({mast:i, rank, range:c[1], inRange, blocked, label:c});
+  });
+  if (hasCrew(ship,"musketeer")){
+    const from={x:ship.x,y:ship.y}, [a,b]=hullSeg(target);
+    shots.push({mast:-1, rank:3, range:"S", label:"3S (Musketeer)",
+      inRange: segPointDist(from,a,b) <= S_LEN + shipRadius(target)*0.4,
+      blocked: lineBlocked(from,{x:target.x,y:target.y},target,ship)});
+  }
+  return shots;
+}
+async function resolveShoot(ship, target){
+  const wasCaptain = G.captainShotFor===ship.uid;
+  G.mode=null; G.captainShotFor=null;
+  if (target.dockedId && islandById(target.dockedId).homeOf===target.owner){
+    hint(`${def(target).name} is docked at her home island and cannot be shot at.`);
+    if (!wasCaptain) { /* action not consumed */ }
+    updateChrome(); draw(); return;
+  }
+  const shots = cannonShots(ship,target);
+  const firing = shots.filter(s=>s.inRange && !s.blocked);
+  if (!firing.length){
+    const why = shots.every(s=>!s.inRange) ? "out of range of every cannon" :
+      "every line of fire is blocked by an island or ship";
+    hint(`${def(target).name} is ${why}. ${def(ship).name}'s action is not used up — move or pick another target.`);
+    updateChrome(); draw(); return;
+  }
+  if (!wasCaptain) ship.actionUsed=true;
+  const bonus = hasTag(ship,"plusOneVsEngland") && def(target).faction==="England" ? 1 : 0;
+  let hits=0; const rolls=[];
+  const rollShot = s => {
+    const r=d6(); const hit = r!==1 && (r+bonus) > s.rank;  // 1 always misses
+    rolls.push(`${s.label}: 🎲${r}${bonus?"+1":""} ${hit?"💥 HIT":"miss"}`);
+    return hit;
+  };
+  let missed=[];
+  for (const s of firing){ if (rollShot(s)) hits++; else missed.push(s); }
+  // Cannoneer: once per turn, one missed cannon shoots again
+  if (missed.length && hasCrew(ship,"cannoneer") && !ship.cannoneerUsed){
+    const best = missed.sort((a,b)=>a.rank-b.rank)[0];
+    const yes = await showModal("Cannoneer",
+      `${def(ship).name}'s Cannoneer may re-shoot one missed cannon (${best.label}). Fire again?`,
+      [{label:"Hold fire",value:false},{label:"Shoot again",value:true,primary:true}]);
+    if (yes){ ship.cannoneerUsed=true; if (rollShot(best)) hits++; }
+  }
+  log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
+  await applyHits(ship, target, hits);
+  hint(""); updateChrome(); draw();
+}
+async function applyHits(ship, target, hits){
+  if (hits<=0){ log(`🌊 No hits on ${def(target).name}.`); return; }
+  if (hasTag(target,"ignoreFirstHitFull") && mastsUp(target)===def(target).masts &&
+      !target.ignoreHitUsed){
+    target.ignoreHitUsed=true; hits--;
+    log(`🛡️ ${def(target).name} ignores the first hit (all masts standing).`);
+    if (hits<=0) return;
+  }
+  if (mastsUp(target)===0){ await sinkShip(ship,target); return; }
+  let mastsToLose = hits;
+  if (hasTag(target,"twoHitsPerMast")){
+    mastsToLose = Math.floor(hits/2);
+    log(`🛡️ ${def(target).name} needs two hits per mast: ${hits} hit(s) → ${mastsToLose} mast(s) lost.`);
+    if (!mastsToLose) return;
+  }
+  if (hasTag(ship,"doubleMastHit")) mastsToLose = hits*2;
+  // Soleil Royal crew kill, once per turn
+  if (hasTag(ship,"crewKillOnHit") && !ship.crewKillUsed && target.crew.length){
+    ship.crewKillUsed=true;
+    const lost = target.crew.splice(Math.floor(Math.random()*target.crew.length),1)[0];
+    log(`⚔️ ${def(ship).name} also eliminates ${crewDef(lost).name} from ${def(target).name}.`);
+  }
+  for (let k=0;k<mastsToLose;k++){
+    if (mastsUp(target)===0) break;
+    const standing = target.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
+    let idx;
+    if (standing.length===1) idx=standing[0];
+    else {
+      const chooser = hasTag(ship,"chooseMast") ? ship.owner : target.owner;
+      idx = await showModal("Mast eliminated",
+        `${PLAYER_NAMES[chooser]} chooses which mast ${def(target).name} loses` +
+        (hasTag(ship,"chooseMast")?` (${def(ship).name}'s ability).`:` (defender's choice).`),
+        standing.map(i=>({label:`Mast ${i+1} (${def(target).cannons[i]})`, value:i})));
+    }
+    target.mastsUp[idx]=false;
+    log(`🪵 ${def(target).name} loses mast ${idx+1} (${def(target).cannons[idx]}). ${mastsUp(target)} mast(s) remain.`);
+  }
+  if (mastsUp(target)===0 && !hasCrew(target,"oarsman"))
+    log(`🪵 ${def(target).name} is derelict! She can be towed/captured, repaired at home, or sunk by one more hit.`);
+  checkWin();
+}
+async function sinkShip(ship, target){
+  const gold = target.treasure.reduce((a,b)=>a+b,0);
+  if (hasTag(target,"eternal")){
+    const home=islandById(G.players[target.owner].homeId);
+    target.x=home.x; target.y=home.y+home.r+90; target.heading=-Math.PI/2;
+    target.dockedId=home.id; target.treasure=[];
+    log(`👻 ${def(target).name} is Eternal — instead of sinking she appears derelict at her home island. Her treasure is lost.`);
+  } else {
+    target.sunk=true; target.dockedId=null;
+    if (target.towedById){ const t=shipById(target.towedById); if(t) t.towingId=null; }
+    if (target.towingId){ const t=shipById(target.towingId); if(t) t.towedById=null; }
+    log(`☠️ ${def(target).name} sinks with all hands!`);
+    if (gold>0){
+      // 2-player: split sunk gold, odd coin to the sinker, straight home
+      const sinkerShare = Math.ceil(gold/2), ownerShare = gold-sinkerShare;
+      G.players[ship.owner].gold += sinkerShare;
+      G.players[target.owner].gold += ownerShare;
+      log(`🪙 Her ${gold} gold is split: ${sinkerShare} to ${PLAYER_NAMES[ship.owner]} (sinker), ${ownerShare} to ${PLAYER_NAMES[target.owner]}, placed on their home islands.`);
+    }
+    target.treasure=[];
+  }
+  checkWin();
+}
+/* ---------- ram & boarding ---------- */
+async function resolveRam(ship, victim){
+  const r=d6(), masts=mastsUp(victim);
+  log(`💢 ${def(ship).name} rams ${def(victim).name}! Ram roll 🎲<span class="dice">${r}</span> vs ${masts} mast(s) remaining.`);
+  if (r>masts && masts>0){
+    const standing=victim.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
+    const idx = standing.length===1 ? standing[0] : await showModal("Ram damage",
+      `${PLAYER_NAMES[victim.owner]} chooses which mast ${def(victim).name} loses to the ram.`,
+      standing.map(i=>({label:`Mast ${i+1} (${def(victim).cannons[i]})`,value:i})));
+    victim.mastsUp[idx]=false;
+    log(`🪵 ${def(victim).name} loses mast ${idx+1} to the ram.`);
+  } else log(`💢 The ram does no damage.`);
+  if (mastsUp(victim)>0 && !hasTag(ship,"cannotBePinned")){
+    ship.pinnedBy=victim.uid;
+    log(`📌 ${def(ship).name} is pinned against ${def(victim).name} until she moves away or is derelict.`);
+  }
+  // boarding: turn player decides first, then the other; one party only
+  let boarder=null;
+  const turnShip = ship.owner===G.turn ? ship : victim;
+  const otherShip = turnShip===ship ? victim : ship;
+  if (await showModal("Boarding party?",
+      `${PLAYER_NAMES[turnShip.owner]} (${def(turnShip).name}): initiate a boarding party?
+       Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`,
+      [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
+    boarder=turnShip;
+  else if (await showModal("Boarding party?",
+      `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`,
+      [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
+    boarder=otherShip;
+  if (!boarder) return;
+  const a=ship, b=victim;
+  const ra=d6()+mastsUp(a), rb=d6()+mastsUp(b);
+  log(`⚔️ Boarding! ${def(a).name} rolls ${ra} (d6+${mastsUp(a)} masts), ${def(b).name} rolls ${rb} (d6+${mastsUp(b)} masts).`);
+  if (ra===rb){ log(`⚔️ Boarding is a draw — nothing happens.`); return; }
+  const winner = ra>rb?a:b, loser = ra>rb?b:a;
+  if (hasTag(winner,"boardingKillAll") && loser.crew.length){
+    const all = await showModal("Flying Dutchman",
+      `${def(winner).name} won the boarding party and may eliminate <b>all</b> crew on ${def(loser).name} instead of the normal result.`,
+      [{label:"Normal result",value:false},{label:"Eliminate all crew",value:true,primary:true}]);
+    if (all){ log(`☠️ All crew on ${def(loser).name} are eliminated!`); loser.crew=[]; return; }
+  }
+  const canSteal = loser.treasure.length && cargoFree(winner)>0;
+  const choice = await showModal("Boarding won",
+    `${PLAYER_NAMES[winner.owner]} (${def(winner).name}) wins the boarding party. Choose:`,
+    [ ...(loser.crew.length?[{label:"Eliminate one crew",value:"crew"}]:[]),
+      ...(canSteal?[{label:"Steal one treasure",value:"treasure",primary:true}]:[]),
+      {label:"Take nothing",value:"none"} ]);
+  if (choice==="crew"){
+    const idx = loser.crew.length===1 ? 0 : await showModal("Crew eliminated",
+      `${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.`,
+      loser.crew.map((id,i)=>({label:crewDef(id).name,value:i})));
+    const lost=loser.crew.splice(idx,1)[0];
+    log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
+  } else if (choice==="treasure"){
+    const idx = loser.treasure.length===1 ? 0 : await showModal("Steal treasure",
+      `${PLAYER_NAMES[winner.owner]} looks at ${def(loser).name}'s treasure and chooses one coin.`,
+      loser.treasure.map((v,i)=>({label:`Coin worth ${v} gold`,value:i})));
+    const coin=loser.treasure.splice(idx,1)[0];
+    winner.treasure.push(coin);
+    log(`🪙 ${def(winner).name} steals a treasure coin from ${def(loser).name}.`);
+  }
+}
+/* ---------- win / turns ---------- */
+function checkWin(){
+  if (!G || G.over || G.phase!=="play") return false;
+  const totalGold=30;
+  for (const p of [0,1]) if (G.players[p].gold > totalGold/2) return endGame(p,
+    `${PLAYER_NAMES[p]} has brought home ${G.players[p].gold} gold — more than half of ${totalGold}!`);
+  const coinsLeft = G.islands.reduce((n,i)=>n+i.coins.length,0) +
+    G.ships.filter(s=>!s.sunk).reduce((n,s)=>n+s.treasure.length,0);
+  const canMove = p => G.ships.some(s=>s.owner===p && !s.sunk &&
+    (mastsUp(s)>0 || hasCrew(s,"oarsman") ||
+     (s.dockedId && islandById(s.dockedId).homeOf===p)));
+  if (coinsLeft===0 || !canMove(0) || !canMove(1)){
+    const [g0,g1]=[G.players[0].gold,G.players[1].gold];
+    if (g0!==g1) return endGame(g0>g1?0:1,
+      `The game ends. Gold home: ${PLAYER_NAMES[0]} ${g0}, ${PLAYER_NAMES[1]} ${g1}.`);
+    const units=p=>G.ships.filter(s=>s.owner===p&&!s.sunk).length;
+    return endGame(units(0)>=units(1)?0:1,
+      `Gold is tied ${g0}–${g1}; tiebreak is most units remaining (${units(0)} vs ${units(1)}).`);
+  }
+  return false;
+}
+function endGame(winner, why){
+  G.over=true; G.winner=winner; G.mode=null;
+  log(`🏆 ${why} <b>${PLAYER_NAMES[winner]} wins!</b>`);
+  hint(`🏆 ${PLAYER_NAMES[winner]} wins! Start a new game to play again.`);
+  updateChrome(); draw();
+  showModal("🏆 Game over", `${why}<br><br><b>${PLAYER_NAMES[winner]} wins!</b>`,
+    [{label:"Admire the ocean",value:true},{label:"New game",value:"new",primary:true}])
+    .then(v=>{ if(v==="new") resetToBuilder(); });
+  return true;
+}
+function endTurn(){
+  if (G.mode) return;
+  G.turn = 1-G.turn;
+  if (G.turn===G.firstPlayer) G.turnNum++;
+  for (const s of G.ships){
+    if (s.owner!==G.turn) continue;
+    s.actionUsed=false; s.cannoneerUsed=false; s.crewKillUsed=false;
+    s.ignoreHitUsed=false; s.ghost=false;
+    s.dockedAtTurnStart = s.dockedId;
+    isPinned(s);
+  }
+  G.selectedId=null;
+  log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn (round ${G.turnNum}).`);
+  hint(`${PLAYER_NAMES[G.turn]}: give each of your ships one action, then end your turn.`);
+  if (checkWin()) return;
+  updateChrome(); draw();
+}
+function resetToBuilder(){
+  G=null; $("#builder").classList.remove("hidden");
+  $("#log").innerHTML=""; hint(""); renderBuilder(); updateChrome(); draw();
+}
+/* ---------- rules / init ---------- */
+$("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
+  <p><b>Goal:</b> bring home more than half the gold (16 of 30), or have the most
+  gold home when the treasure runs out or a fleet can't move again.</p>
+  <p><b>Fleets:</b> 40 points of ships + crew. No duplicate named ships. Crew on a
+  ship may not cost more points than the ship, and crew + treasure share cargo space.</p>
+  <p><b>Setup:</b> 6 islands; your opponent chooses your home island. Ships start
+  bow-touching home (safe from shooting there). Each player contributed 8 coins
+  totalling 15 gold; 4 face-down coins sit on each wild island.</p>
+  <p><b>Turn:</b> each of your ships gets <b>one action</b> — Move, Shoot, Explore
+  or Repair. A Captain lets a ship move and then shoot in the same action.</p>
+  <p><b>Moving:</b> sail each S/L segment as a straight line from the bow, turning
+  only between segments. Touching an island or ship stops you. Docking at home
+  unloads all treasure. Docking at a wild island lets you explore it next turn
+  (immediately with an Explorer, or free if you've explored it before).</p>
+  <p><b>Shooting:</b> each standing mast fires its cannon (rank+range, e.g. 2L).
+  Roll a d6: you hit if the roll is <b>higher than the rank</b> — and a roll of
+  <b>1 always misses</b>. Each hit eliminates one mast, chosen by the defender.
+  A ship with no masts is derelict; one more hit sinks her, and her gold is
+  split between the captains (odd coin to the sinker).</p>
+  <p><b>Ramming & boarding:</b> end a move with your bow touching an enemy ship to
+  ram (roll higher than her remaining masts to knock one down). The rammer is
+  pinned. Either captain may then start one boarding party: d6 + masts, winner
+  eliminates a crew or steals a treasure.</p>
+  <p><b>Derelicts</b> can be towed — touching her bow and towing captures ship,
+  crew and treasure at once, but your base move becomes S.</p>
+  <p><b>Repair</b> restores one mast, at your home island (anywhere with a Shipwright).</p>
+  <p style="opacity:.75">v1 notes: crew are open information in hotseat play.
+  Terrain, forts, sea creatures, events, equipment and unique treasure come later.</p>`,
+  [{label:"Back to the ocean",value:true,primary:true}]);
+$("#btn-end-turn").onclick = endTurn;
+$("#btn-new").onclick = resetToBuilder;
+$("#btn-presets").onclick = loadPresets;
+$("#btn-start").onclick = startGame;
+window.addEventListener("resize", resize);
+loadPresets();
+resize(); fitOcean(); updateChrome();
