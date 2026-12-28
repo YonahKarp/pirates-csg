@@ -119,12 +119,21 @@ function renderBuilder(){
   const pool = $("#pool"); pool.innerHTML = "";
   for (const d of SHIPS){
     const el = document.createElement("div"); el.className = "pool-ship";
-    el.innerHTML = `<h4>${d.name} <span style="float:right">${d.pts} pts</span></h4>
-      <div>${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.masts} mast${d.masts>1?"s":""} ·
-      cargo ${d.cargo} · move ${d.move.join("+")} · cannons ${d.cannons.join("-")}</div>
+    el.style.setProperty("--faction", FACTIONS[d.faction].accent);
+    const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
+    el.innerHTML = `
+      <div class="ship-art"><img src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}">
+        <span class="pts-badge">${d.pts} pts</span></div>
+      <h4>${d.name}</h4>
+      <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set}</div>
+      <div class="stat-chips">
+        <span title="Masts">⛵ ${d.masts}</span><span title="Cargo">📦 ${d.cargo}</span>
+        <span title="Base move">🧭 ${d.move.join("+")}</span>
+        <span title="Cannons, fore to aft">💥 ${d.cannons.join("-")}</span></div>
       ${d.ability?`<div class="ability">${d.ability}</div>`:""}
-      <div class="addrow"><button data-add="0">+ ${PLAYER_NAMES[0]}</button>
-      <button data-add="1">+ ${PLAYER_NAMES[1]}</button></div>`;
+      <div class="addrow">
+        <button data-add="0" ${inFleet[0]?"disabled":""}>${inFleet[0]?"✓":"+"} ${PLAYER_NAMES[0]}</button>
+        <button data-add="1" ${inFleet[1]?"disabled":""}>${inFleet[1]?"✓":"+"} ${PLAYER_NAMES[1]}</button></div>`;
     el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
       const p = +b.dataset.add;
       if (fleets[p].some(f=>f.defId===d.id)){ $("#builder-msg").textContent =
@@ -140,8 +149,14 @@ function renderBuilder(){
     fleets[p].forEach((f, fi) => {
       const d = shipDef(f.defId);
       const el = document.createElement("div"); el.className = "fleet-ship";
-      el.innerHTML = `<h4>${d.name} <span>${d.pts} pts <button data-rm title="Remove ship">✕</button></span></h4>
-        <div>${d.faction} · ${d.masts} masts · cargo ${d.cargo} · ${d.move.join("+")} · ${d.cannons.join("-")}</div>
+      el.style.setProperty("--faction", FACTIONS[d.faction].accent);
+      el.innerHTML = `<div class="fleet-head">
+          <img class="fleet-thumb" src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}">
+          <div><h4>${d.name}</h4>
+          <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.pts} pts</div>
+          <div class="stat-chips"><span>⛵ ${d.masts}</span><span>📦 ${d.cargo}</span>
+            <span>🧭 ${d.move.join("+")}</span><span>💥 ${d.cannons.join("-")}</span></div></div>
+          <button data-rm title="Remove ship">✕</button></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
           return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
@@ -334,7 +349,7 @@ function actionButtons(ship){
   const docked = ship.dockedId ? islandById(ship.dockedId) : null;
   const pinned = ship.pinnedBy && isPinned(ship);
   const canMove = !ship.actionUsed && !derelict && !pinned;
-  const canShoot = !ship.actionUsed && mastsUp(ship)>0 &&
+  const canShoot = (!ship.actionUsed || ship.captainShootPending) && mastsUp(ship)>0 &&
     !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length);
   const canExplore = !ship.actionUsed && docked && docked.homeOf===null &&
     ship.dockedAtTurnStart===docked.id;
@@ -342,14 +357,15 @@ function actionButtons(ship){
     (hasCrew(ship,"shipwright") || (docked && docked.homeOf===ship.owner));
   return `<div class="actions">
     <button id="act-move" ${canMove?"":"disabled"}>⛵ Move (${moveSegments(ship).join("+")})</button>
-    <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot</button>
+    <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot${ship.captainShootPending?" (Captain)":""}</button>
     <button id="act-explore" ${canExplore?"":"disabled"}>🧭 Explore island</button>
     <button id="act-repair" ${canRepair?"":"disabled"}>🔨 Repair mast</button>
     <button id="act-comeabout" ${canMove?"":"disabled"}>↩️ Come about</button>
     ${hasTag(ship,"ghost") && !ship.actionUsed ?
       `<button id="act-ghost">${ship.ghost?"👻 Ghostly (on)":"👻 Become ghostly"}</button>`:""}
     </div>
-    ${ship.actionUsed?'<p style="font-size:13px;opacity:.7">This ship has acted this turn.</p>':""}
+    ${ship.captainShootPending?'<p style="font-size:13px">🧭 Captain aboard: she may still shoot after her move.</p>':
+      ship.actionUsed?'<p style="font-size:13px;opacity:.7">This ship has acted this turn.</p>':""}
     ${pinned?'<p style="font-size:13px">📌 Pinned — she cannot move until the other ship moves away or is derelict.</p>':""}
     ${derelict?'<p style="font-size:13px">🪵 Derelict — no masts. She may only explore or repair, and can be towed (captured) or sunk by one more hit.</p>':""}`;
 }
@@ -380,6 +396,7 @@ function renderInspector(){
   box.innerHTML = `<div class="card">
     <h3>${d.name} <span class="owner-tag p${ship.owner}">${PLAYER_NAMES[ship.owner]}</span></h3>
     <div class="meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.pts} pts</div>
+    <div class="ship-art"><img src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}"></div>
     <div class="statrow"><span>⛵ Move <b>${moveSegments(ship).join("+")}</b></span>
       <span>📦 Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
@@ -666,23 +683,21 @@ function sailSegment(p){
   let dx=p.x-bow.x, dy=p.y-bow.y;
   const d=Math.hypot(dx,dy); if (d<8) return;
   const step=Math.min(d, SEG_LEN[seg]);
-  const heading=Math.atan2(dy,dx), [len]=SHIP_DIMS[def(ship).masts];
+  const [len]=SHIP_DIMS[def(ship).masts];
   // Tabletop movement is pick-up-and-place along the bar: the bow may not
   // pass through an island/ship, the final pose may not overlap one, and
   // contact stops the move. (Intermediate hull sweep is not checked, so a
   // docked ship can sail away from her island.)
-  const poseAt = t => { const nb={x:bow.x+Math.cos(heading)*t, y:bow.y+Math.sin(heading)*t};
-    return { nb, cx:nb.x-Math.cos(heading)*len/2, cy:nb.y-Math.sin(heading)*len/2 }; };
-  let travelled=step, hit=null;
-  if (ship.ghost){
-    const {cx,cy}=poseAt(step);
-    if (cx<40||cy<40||cx>WORLD.w-40||cy>WORLD.h-40){ hit={type:"edge"}; travelled=0; }
-    else if (poseCollides(ship,cx,cy,heading)){
-      hint("A ghost ship cannot end her move overlapping an island or ship. Choose a shorter segment.");
-      return;
+  function attempt(heading){
+    const poseAt = t => { const nb={x:bow.x+Math.cos(heading)*t, y:bow.y+Math.sin(heading)*t};
+      return { nb, cx:nb.x-Math.cos(heading)*len/2, cy:nb.y-Math.sin(heading)*len/2 }; };
+    let travelled=step, hit=null;
+    if (ship.ghost){
+      const {cx,cy}=poseAt(step);
+      if (cx<40||cy<40||cx>WORLD.w-40||cy>WORLD.h-40){ hit={type:"edge"}; travelled=0; }
+      else if (poseCollides(ship,cx,cy,heading)) travelled=0;
+      return {travelled, hit};
     }
-  } else {
-    // bow path blocked?
     for (let t=6;t<=step;t+=6){
       const {nb}=poseAt(t);
       const isle=G.islands.find(i=>dist(nb,i)<i.r+2);
@@ -691,7 +706,6 @@ function sailSegment(p){
       if (isle||other){ travelled=Math.max(0,t-6);
         hit=isle?{type:"island",isle}:{type:"ship",ship:other}; break; }
     }
-    // final pose overlap? back off until clear (contact)
     while (travelled>0){
       const {cx,cy}=poseAt(travelled);
       const c=poseCollides(ship,cx,cy,heading);
@@ -700,10 +714,21 @@ function sailSegment(p){
     }
     if (travelled<0) travelled=0;
     if (travelled<step && !hit) hit={type:"edge"};
+    return {travelled, hit};
+  }
+  let heading=Math.atan2(dy,dx);
+  let {travelled, hit} = attempt(heading);
+  if (travelled<=0){
+    // Forgiving steering: find the nearest heading that actually sails,
+    // so a click roughly away from an island always gets her moving.
+    for (const deg of [15,-15,30,-30,45,-45,60,-60,80,-80,100,-100,130,-130,160,-160,180]){
+      const h = heading + deg*Math.PI/180;
+      const r = attempt(h);
+      if (r.travelled>0){ heading=h; travelled=r.travelled; hit=r.hit; break; }
+    }
   }
   if (travelled<=0){
-    // Blocked in that direction: segment (and action) not consumed.
-    hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction, sail a shorter segment, or come about first.`);
+    hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction, or come about first.`);
     draw(); return;
   }
   {
@@ -790,17 +815,14 @@ async function finishMove(){
       }
     }
   }
-  // Captain: move and then shoot as part of the same move action
+  // Captain: move and then shoot as part of the same move action.
+  // No popup — her Shoot button simply stays available.
   if (ctx.moved && hasCrew(ship,"captain") && mastsUp(ship)>0 &&
       !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length) && !G.over){
-    const shoot = await showModal("Captain",
-      `${def(ship).name}'s Captain lets her <b>move and then shoot</b> as part of the same move action. Shoot now?`,
-      [{label:"No",value:false},{label:"Shoot!",value:true,primary:true}]);
-    if (shoot){ G.mode="shoot"; G.captainShotFor=ship.uid;
-      hint(`${def(ship).name}: click an enemy ship in range to fire her cannons.`);
-      updateChrome(); draw(); return; }
-  }
-  hint(""); updateChrome(); draw();
+    ship.captainShootPending = true;
+    hint(`${def(ship).name}'s Captain lets her shoot after moving — use her Shoot button when ready.`);
+  } else hint("");
+  updateChrome(); draw();
 }
 function unloadTreasure(ship){
   if (!ship.treasure.length) return;
@@ -891,8 +913,8 @@ function cannonShots(ship, target){
   return shots;
 }
 async function resolveShoot(ship, target){
-  const wasCaptain = G.captainShotFor===ship.uid;
-  G.mode=null; G.captainShotFor=null;
+  const wasCaptain = !!ship.captainShootPending;
+  G.mode=null;
   if (target.dockedId && islandById(target.dockedId).homeOf===target.owner){
     hint(`${def(target).name} is docked at her home island and cannot be shot at.`);
     if (!wasCaptain) { /* action not consumed */ }
@@ -907,6 +929,7 @@ async function resolveShoot(ship, target){
     updateChrome(); draw(); return;
   }
   if (!wasCaptain) ship.actionUsed=true;
+  ship.captainShootPending=false;
   const bonus = hasTag(ship,"plusOneVsEngland") && def(target).faction==="England" ? 1 : 0;
   let hits=0; const rolls=[];
   const rollShot = s => {
@@ -1087,6 +1110,7 @@ function endGame(winner, why){
 }
 function endTurn(){
   if (G.mode) return;
+  for (const s of G.ships) s.captainShootPending=false;
   G.turn = 1-G.turn;
   if (G.turn===G.firstPlayer) G.turnNum++;
   for (const s of G.ships){
