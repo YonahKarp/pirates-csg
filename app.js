@@ -477,6 +477,20 @@ function draw(){
     c.fillRect(x,y,26,3);
   }
   if (!G) return;
+  // Which islands would the current move preview dock at?
+  const dockingIds = new Set();
+  if (G.mode==="move" && G.moveCtx && mouseWorld){
+    const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
+    if (ship && seg && !ship.ghost){
+      const bow = bowPos(ship);
+      const dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
+      const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
+      const end={x:bow.x+dx/d*step, y:bow.y+dy/d*step};
+      for (const isle of G.islands)
+        if (dist(end,isle) <= isle.r+14 && isle.homeOf!==1-ship.owner)
+          dockingIds.add(isle.id);
+    }
+  }
   // islands
   for (const isle of G.islands){
     const img = loadImg(isle.img);
@@ -485,6 +499,15 @@ function draw(){
       c.drawImage(img, -isle.r*1.25, -isle.r*0.95, isle.r*2.5, isle.r*1.9);
     else { c.fillStyle="#d9c08a"; c.beginPath(); c.arc(0,0,isle.r,0,7); c.fill(); }
     c.restore();
+    if (dockingIds.has(isle.id)){
+      c.save();
+      c.strokeStyle="#37e06b"; c.lineWidth=7/cam.scale;
+      c.shadowColor="#37e06b"; c.shadowBlur=18/cam.scale;
+      c.beginPath(); c.arc(isle.x,isle.y,isle.r+8,0,7); c.stroke();
+      c.restore();
+      c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#37e06b";
+      c.fillText("⚓ docking", isle.x, isle.y-isle.r-24);
+    }
     if (isle.homeOf!==null){
       c.fillStyle = PLAYER_COLORS[isle.homeOf];
       c.strokeStyle="#fff"; c.lineWidth=3;
@@ -546,12 +569,16 @@ function draw(){
 function drawShip(c, ship){
   const d = def(ship), [len, wid] = SHIP_DIMS[d.masts];
   const key = d.masts + (hasTag(ship,"schooner") && MAST_IMG[d.masts+"schooner"] ? "schooner" : "");
+  // On your turn: ships that can still act are full colour; ships that have
+  // acted (and have no Captain shot pending) are greyed out.
+  const spent = G.phase==="play" && ship.owner===G.turn &&
+                ship.actionUsed && !ship.captainShootPending;
   c.save(); c.translate(ship.x, ship.y);
+  if (spent){ c.globalAlpha=0.45; try{ c.filter="grayscale(85%)"; }catch(e){} }
   // owner ring + selection
   c.strokeStyle = PLAYER_COLORS[ship.owner]; c.lineWidth = 5;
-  c.globalAlpha = ship.actionUsed && G.phase==="play" && ship.owner===G.turn ? 0.35 : 0.9;
   c.beginPath(); c.ellipse(0,0,len/2+12,wid/2+14,ship.heading,0,7); c.stroke();
-  c.globalAlpha = ship.ghost ? 0.55 : 1;
+  if (ship.ghost) c.globalAlpha = spent ? 0.3 : 0.55;
   if (G.selectedId===ship.uid){
     c.strokeStyle="#ffe9a8"; c.lineWidth=4; c.setLineDash([14,9]);
     c.beginPath(); c.ellipse(0,0,len/2+24,wid/2+26,ship.heading,0,7); c.stroke(); c.setLineDash([]);
@@ -580,6 +607,7 @@ function drawShip(c, ship){
   c.restore();
   // label
   c.save(); c.translate(ship.x, ship.y);
+  if (spent) c.globalAlpha=0.55;
   c.font="bold 23px Georgia"; c.textAlign="center";
   c.fillStyle="rgba(10,25,35,.75)";
   const label = d.name + (ship.treasure.length?`  🪙×${ship.treasure.length}`:"") +
