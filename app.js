@@ -173,6 +173,31 @@ function renderBuilder(){
     if (!fleets[p].length) col.innerHTML += `<p style="opacity:.65">Add ships from the middle column.</p>`;
   });
   $("#builder-msg").textContent = fleetProblem(0) || fleetProblem(1) || "";
+  try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets)); }catch(e){}
+}
+function loadSavedFleets(){
+  try{
+    const saved = JSON.parse(localStorage.getItem("pirates-fleets") || "null");
+    if (Array.isArray(saved) && saved.length===2 &&
+        saved.every(f=>Array.isArray(f) && f.length &&
+          f.every(s=>shipDef(s.defId) && Array.isArray(s.crew)))){
+      fleets = saved; renderBuilder(); return true;
+    }
+  }catch(e){}
+  return false;
+}
+function fleetSummary(){
+  return [0,1].map(p=>
+    `${PLAYER_NAMES[p]}: ${fleets[p].map(f=>shipDef(f.defId).name).join(", ")} (${fleetPoints(p)} pts)`
+  ).join("<br>");
+}
+function showTitle(){
+  G=null; setMusic("select");
+  $("#builder").classList.add("hidden");
+  $("#title").classList.remove("hidden");
+  $("#title-fleets").innerHTML =
+    "Fleets ready to sail:<br>" + fleetSummary();
+  $("#log").innerHTML=""; hint(""); updateChrome(); draw();
 }
 function loadPresets(){
   fleets = [
@@ -823,11 +848,11 @@ function sfx(name){
   }
 }
 /* Real recordings, streamed:
-   - Ship select: "Netherworld Shanty" by Kevin MacLeod (incompetech.com),
-     CC BY 3.0, via Wikimedia Commons.
+   - Ship select / title: "Drunken Sailor" (traditional) instrumental
+     arrangement rendered for this game, embedded in music-data.js.
    - In game: "Treasure Hunter" by TAD, CC0, via OpenGameArt. */
 const MUSIC_TRACKS = {
-  select: "https://upload.wikimedia.org/wikipedia/commons/b/be/Netherworld_Shanty_%28ISRC_USUAN1100138%29.mp3",
+  select: window.DRUNKEN_SAILOR || "",
   game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
 };
 let musicEl = null;
@@ -850,6 +875,7 @@ function setMusic(mode){
 function updateMuteBtn(){
   const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
   const b2=$("#btn-mute2"); if (b2) b2.textContent = muted ? "🔇 Music" : "🔊 Music";
+  const b3=$("#btn-mute3"); if (b3) b3.textContent = muted ? "🔇 Music" : "🔊 Music";
 }
 function toggleMute(){
   muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
@@ -1518,11 +1544,7 @@ function endTurn(){
   if (checkWin()) return;
   updateChrome(); draw();
 }
-function resetToBuilder(){
-  G=null; setMusic("select");
-  $("#builder").classList.remove("hidden");
-  $("#log").innerHTML=""; hint(""); renderBuilder(); updateChrome(); draw();
-}
+function resetToBuilder(){ showTitle(); }
 /* ---------- rules / init ---------- */
 $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   <p><b>Goal:</b> bring home more than half the gold (16 of 30), or have the most
@@ -1560,6 +1582,24 @@ $("#btn-end-turn").onclick = endTurn;
 $("#btn-undo").onclick = undo;
 $("#btn-mute").onclick = toggleMute;
 const mute2=$("#btn-mute2"); if (mute2) mute2.onclick = toggleMute;
+const mute3=$("#btn-mute3"); if (mute3) mute3.onclick = toggleMute;
+$("#btn-title-builder").onclick = ()=>{
+  $("#title").classList.add("hidden");
+  $("#builder").classList.remove("hidden");
+  renderBuilder();
+};
+$("#btn-builder-back").onclick = showTitle;
+$("#btn-title-play").onclick = ()=>{
+  const problem = fleetProblem(0) || fleetProblem(1);
+  if (problem){
+    $("#title").classList.add("hidden");
+    $("#builder").classList.remove("hidden");
+    renderBuilder();
+    return;
+  }
+  $("#title").classList.add("hidden");
+  startGame();
+};
 updateMuteBtn();
 document.addEventListener("keydown", e=>{
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); undo(); }
@@ -1572,5 +1612,5 @@ window.addEventListener("resize", resize);
 // smoke animation tick (only redraws while a derelict is on the ocean)
 setInterval(()=>{ if (G && G.phase==="play" &&
   G.ships.some(s=>!s.sunk && isDerelict(s))) draw(); }, 130);
-loadPresets();
-resize(); fitOcean(); updateChrome();
+if (!loadSavedFleets()) loadPresets();
+resize(); fitOcean(); showTitle();

@@ -72,6 +72,15 @@ button.big{font-size:17px;padding:10px 22px}
   padding:20px 24px;max-width:1180px;width:100%;max-height:94vh;overflow-y:auto;
   box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .builder-sheet h1{margin:0;font-size:32px}
+.title-sheet{max-width:560px;text-align:center;
+  background:linear-gradient(180deg,#f7efdb,#ecd9ae)}
+.title-flag{font-size:64px;line-height:1}
+.title-sheet h1{font-size:52px;margin:6px 0 4px;letter-spacing:.02em}
+.title-sub{font-size:16px;line-height:1.5;opacity:.85}
+.title-actions{display:flex;flex-direction:column;gap:12px;margin:22px auto 10px;max-width:340px}
+.title-actions button{padding:14px 20px;font-size:19px}
+.title-mute{color:var(--ink);border-color:#8a6d3b;margin-top:8px}
+#title-fleets{line-height:1.5}
 .lede{font-size:15.5px;max-width:820px}
 .builder-cols{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:16px;align-items:start}
 .fleet-col,.pool-col{background:rgba(255,255,255,.35);border:1.5px solid #b89b5e;border-radius:10px;padding:10px}
