@@ -2234,3 +2234,28 @@ setInterval(()=>{ if (G && G.phase==="play" &&
   G.ships.some(s=>!s.sunk && isDerelict(s))) draw(); }, 130);
 if (!loadSavedFleets()) loadPresets();
 resize(); fitOcean(); showTitle();
+
+// Keyword tooltips: fixed, clamped inside viewport
+(function(){
+  let tip=null;
+  function show(el){
+    hide();
+    tip=document.createElement('div'); tip.className='kw-tip';
+    tip.innerHTML='<b>'+el.textContent+'</b><span>'+el.dataset.tip+'</span>';
+    document.body.appendChild(tip);
+    const r=el.getBoundingClientRect(), t=tip.getBoundingClientRect();
+    let x=Math.min(Math.max(8,r.left+r.width/2-t.width/2), innerWidth-t.width-8);
+    let y=r.top-t.height-10; if (y<8) y=r.bottom+10;
+    tip.style.left=x+'px'; tip.style.top=y+'px';
+  }
+  function hide(){ if(tip){tip.remove(); tip=null;} }
+  document.addEventListener('pointerover',e=>{
+    const el=e.target.closest&&e.target.closest('.kw');
+    if (el) show(el); else if (!e.target.closest('.kw-tip')) hide();
+  });
+  document.addEventListener('pointerdown',e=>{
+    const el=e.target.closest&&e.target.closest('.kw');
+    if (el) show(el); else hide();
+  });
+  addEventListener('scroll',hide,true);
+})();
