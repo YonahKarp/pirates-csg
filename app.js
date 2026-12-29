@@ -813,11 +813,11 @@ function sfx(name){
   }
 }
 /* Real recordings, streamed:
-   - Ship select: "Drunken Sailor", USNA Midshipmen Glee Club (1977),
-     public domain (U.S. Navy work), via Wikimedia Commons.
+   - Ship select: "Drunken Sailor" instrumental loop by surt, CC0,
+     via OpenGameArt.
    - In game: "Treasure Hunter" by TAD, CC0, via OpenGameArt. */
 const MUSIC_TRACKS = {
-  select: "https://upload.wikimedia.org/wikipedia/commons/2/29/%22Drunken_Sailor%22%2C_performed_by_the_Midshipmen_Glee_Club_%281977%29.ogg",
+  select: "https://opengameart.org/sites/default/files/drunken%20sailor.wav",
   game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
 };
 let musicEl = null;
