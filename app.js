@@ -1104,7 +1104,13 @@ function drawShip(c, ship){
       // drop shadow so the sail lifts off the hull instead of reading flat
       c.fillStyle="rgba(4,20,30,.30)";
       c.beginPath(); c.ellipse(mx+9, 12, mw*0.52, mh*0.50, 0, 0, 7); c.fill();
-      if (img.complete && img.naturalWidth) c.drawImage(img, mx-mw/2, -mh/2, mw, mh);
+      if (img.complete && img.naturalWidth){
+        if (img.naturalWidth > img.naturalHeight*1.6){
+          // fore-and-aft (triangle) sail: long axis along the hull
+          const tw=wid*1.5, th=tw*img.naturalHeight/img.naturalWidth;
+          c.drawImage(img, mx-tw/2, -th/2, tw, th);
+        } else c.drawImage(img, mx-mw/2, -mh/2, mw, mh);
+      }
       else { c.fillStyle="#f3ead8"; c.fillRect(mx-4,-wid/2,8,wid); }
       // billow shading: bright belly, darker edges, clipped to the sail
       c.save();
