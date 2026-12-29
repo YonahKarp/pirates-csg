@@ -45,6 +45,52 @@ const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 const $ = s => document.querySelector(s);
 const shipDef = id => SHIPS.find(s => s.id === id);
 const ALL_CREW = CREW.concat(typeof CREW_LIBRARY!=="undefined"?CREW_LIBRARY:[]);
+const KEYWORD_TIPS = {
+  "Ghost Ship":"May become a ghost ship at the start of her move: ignores terrain and other ships, but cannot dock, ram, or board, and cannot end overlapping anything.",
+  "Eternal":"When sunk, this ship reappears derelict at her home island instead of being eliminated.",
+  "Schooner":"May rotate on her stern instead of moving (free turn in place).",
+  "Galley":"Rolls two dice per mast when shooting (one must hit); cannot be pinned; ramming her does not eliminate a mast; moves S when derelict.",
+  "Longship":"Rolls two dice per mast when shooting; cannot be pinned; moves S when derelict; may rotate on her stern.",
+  "Junk":"Rolls two dice per mast when shooting; cannot be pinned.",
+  "Turtle Ship":"Shell panels absorb hits before masts are eliminated.",
+  "Broadsides":"May shoot all cannons at one target; a hit eliminates two masts.",
+  "Fear":"At the start of her owner's turn, roll a d6: on 5 her abilities cannot be used that turn; on 6 her base move is S.",
+  "Windcatcher":"Gets +S to her base move for each friendly ship within S.",
+  "Icebreaker":"Ignores icebergs and may ram them.",
+  "Submarine":"May submerge: submerged ships cannot be shot at from L range and ignore terrain.",
+  "Flotilla":"Moves with a T segment; treated as a ship for most purposes.",
+  "Hoist":"May load treasure from a wild island she touches without docking.",
+  "Turbine":"Gets +S to her base move when she has no treasure aboard.",
+  "Catamaran":"Has two hulls; the second hull absorbs the first hit.",
+  "Switchblade":"Gets +2 to boarding rolls against sea monsters.",
+  "Scorpion":"May shoot at ships within S even when pinned.",
+  "Mercenary":"Crew of any nationality may be assigned to this ship; she cannot load treasure.",
+  "Native Canoe":"Costs 0 points; may explore but cannot load treasure.",
+  "Secret Hold":"One treasure aboard cannot be stolen or looked at.",
+  "Sea Monster":"Sea creature: segments act as masts; cannot be rammed, pinned, or boarded; may submerge and surface.",
+  "Titan":"Sea creature that may dock at and explore wild islands.",
+  "Kraken":"Sea creature with eight tentacles; may surround and board ships.",
+  "Sea Dragon":"Sea creature that flies: unlimited D movement and may swoop to attack.",
+  "Octopus":"Sea creature that may surround ships and steal treasure.",
+  "Parley":"Instead of shooting, roll a d6: on 5-6 the target cannot shoot this ship next turn.",
+  "HI Raider":"May dock at an enemy home island and raid its gold.",
+  "Captain":"This ship may move and shoot using the same move action.",
+  "Helmsman":"This ship gets +S to her base move.",
+  "Explorer":"This ship may dock and explore a wild island using the same move action.",
+  "Cannoneer":"Once per turn, one of this ship's cannons may shoot again if it misses.",
+  "Musketeer":"This ship gains one 3S cannon that can shoot from any mast.",
+  "Oarsman":"If derelict, this ship gains a base move of S. Takes no cargo space.",
+  "Shipwright":"This ship may repair at sea or at any island.",
+};
+function kwTip(text){
+  if (!text) return "";
+  let out=text;
+  for (const k of Object.keys(KEYWORD_TIPS).sort((x,y)=>y.length-x.length)){
+    const re=new RegExp("\\b("+k.replace(/ /g,"\\s+")+")\\b","gi");
+    out=out.replace(re, m=>`<span class="kw" data-tip="${KEYWORD_TIPS[k].replace(/"/g,"&quot;")}">${m}</span>`);
+  }
+  return out;
+}
 const crewDef = id => ALL_CREW.find(c => c.id === id) ||
   (typeof EQUIPMENT!=="undefined" ? EQUIPMENT.find(c=>c.id===id) : null);
 function crewFx(c){
@@ -394,7 +440,7 @@ function renderBuilder(){
         <span title="Masts">⛵ ${d.masts}</span><span title="Cargo">📦 ${d.cargo}</span>
         <span title="Base move">🧭 ${d.move.join("+")}</span>
         <span title="Cannons, fore to aft">💥 ${d.cannons.join("-")}</span></div>
-      ${d.ability?`<div class="ability">${d.ability}</div>`:""}
+      ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
         <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;
     el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
@@ -776,11 +822,11 @@ function renderInspector(){
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
     <div class="masts">${d.cannons.map((c,i)=>
       `<span class="mast ${ship.mastsUp[i]?"":"lost"}">Mast ${i+1}: ${c}</span>`).join("")}</div>
-    ${d.ability?`<div class="ability">${d.ability}</div>`:""}
+    ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
     ${ship.crew.length?`<div>${ship.crew.map(id=>{const c=crewDef(id);
       return `<div class="crewline"><img src="${crewImg(d.faction,id)}" alt=""
         style="width:34px;vertical-align:middle;border-radius:4px">
-        <b>${c.name}</b> (${c.pts} pts) — ${c.ability}</div>`;}).join("")}</div>`:
+        <b>${c.name}</b> (${c.pts} pts) — ${kwTip(c.ability)}</div>`;}).join("")}</div>`:
       '<div class="crewline" style="opacity:.65">No crew aboard.</div>'}
     ${docked?`<div class="cargoline">⚓ Docked at ${docked.homeOf===null?"a wild island":
       docked.homeOf===ship.owner?"her home island":"an enemy home island"}.</div>`:""}
