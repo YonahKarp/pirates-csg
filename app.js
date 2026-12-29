@@ -136,6 +136,7 @@ let G = null;               // game state
 let fleets = [[], []];      // builder: [{defId, crew:[ids]}]
 let cam = { x: WORLD.w/2, y: WORLD.h/2, scale: 0.4 };
 let mouseWorld = null;
+let moveTarget=null, cannonPreview=false;
 let uidSeq = 1;
 
 function newGameState(){
@@ -1045,7 +1046,7 @@ function draw(){
   }
   // move preview — uses the exact same sailPlan as the actual move,
   // so the ghost hull is where she will really end up
-  if (G.mode==="move" && G.moveCtx && mouseWorld){
+  if (G.mode==="move" && G.moveCtx && (moveTarget||mouseWorld)){
     const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
     if (ship && seg){
       const bow = bowPos(ship);
@@ -1053,7 +1054,7 @@ function draw(){
       c.beginPath(); c.moveTo(bow.x,bow.y);
       c.arc(bow.x,bow.y,SEG_LEN[seg],ship.heading-maxTurn(ship),ship.heading+maxTurn(ship));
       c.closePath(); c.fill();
-      const plan=sailPlan(ship,seg,mouseWorld);
+      const plan=sailPlan(ship,seg,moveTarget||mouseWorld);
       if (plan){
         const dx=plan.nb.x-bow.x, dy=plan.nb.y-bow.y;
         c.strokeStyle = plan.hit ? "#ffb27a" : "#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
@@ -1064,6 +1065,8 @@ function draw(){
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
         c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
+        if (moveTarget){ showRadial(plan); if (cannonPreview) drawCannonPreview(c,ship,plan); }
+        else hideRadial();
       }
     }
   }
@@ -1480,7 +1483,7 @@ function handleClick(p){
         G.ships.some(x=>x.owner===G.turn && x.dockedId===isle.id))){
       cancelMove(); lootIsland(isle); return;
     }
-    sailSegment(p); return;
+    moveTarget=p; cannonPreview=false; draw(); return;
   }
   if (G.mode==="schooner"){ schoonerRotate(p); return; }
   if (G.mode==="shoot"){
@@ -1521,6 +1524,7 @@ function startMove(ship){
   });
 }
 function cancelMove(){
+  moveTarget=null; cannonPreview=false; hideRadial();
   const ctx=G.moveCtx; if (!ctx) return;
   const ship=shipById(ctx.shipId);
   if (ship && !ctx.moved) ship.dockedId = ctx.wasDockedId;
@@ -1537,6 +1541,56 @@ function startMoveChips(){ /* rebind after re-render */
   });
 }
 
+
+let radialEl=null;
+function hideRadial(){ if (radialEl) radialEl.style.display="none"; }
+function showRadial(plan){
+  if (!radialEl){
+    radialEl=document.createElement("div"); radialEl.className="radial";
+    radialEl.innerHTML=`<div class="ring"></div>
+      <button class="r-x" title="Cancel">✕</button>
+      <button class="r-check" title="Sail">✓</button>
+      <button class="r-cannon" title="Cannons in range">💥</button>`;
+    document.body.appendChild(radialEl);
+    radialEl.querySelector(".r-check").onclick=()=>{ if (moveTarget) sailSegment(moveTarget); };
+    radialEl.querySelector(".r-x").onclick=()=>{ moveTarget=null; cannonPreview=false; hideRadial(); draw(); };
+    radialEl.querySelector(".r-cannon").onclick=e=>{ cannonPreview=!cannonPreview;
+      e.currentTarget.classList.toggle("on",cannonPreview); draw(); };
+  }
+  const r=canvas.getBoundingClientRect();
+  const sx=r.left+r.width/2+(plan.x-cam.x)*cam.scale;
+  const sy=r.top+r.height/2+(plan.y-cam.y)*cam.scale;
+  const [slen]=SHIP_DIMS[def(shipById(G.moveCtx.shipId)).masts];
+  const rad=Math.max(70,slen*cam.scale/2+26);
+  radialEl.style.display="block";
+  radialEl.style.left=(sx-rad)+"px"; radialEl.style.top=(sy-rad)+"px";
+  radialEl.style.width=radialEl.style.height=(rad*2)+"px";
+}
+function drawCannonPreview(c, ship, plan){
+  const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
+  for (const foe of G.ships){
+    if (foe.owner===ship.owner || foe.sunk) continue;
+    const shots=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked);
+    if (!shots.length) continue;
+    const [flen,fwid]=SHIP_DIMS[def(foe).masts];
+    c.strokeStyle="#ff5a3c"; c.lineWidth=4/cam.scale;
+    c.beginPath(); c.ellipse(foe.x,foe.y,flen/2+14,fwid/2+14,foe.heading,0,7); c.stroke();
+    for (const s of shots){
+      const from=s.mast>=0?mastPos(ghost,s.mast):{x:ghost.x,y:ghost.y};
+      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
+      c.strokeStyle="rgba(255,150,60,.9)"; c.lineWidth=3.5/cam.scale;
+      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
+      const ang=Math.atan2(foe.y-my,foe.x-mx);
+      c.fillStyle="#ff963c"; c.beginPath();
+      c.moveTo(foe.x,foe.y);
+      c.lineTo(foe.x-Math.cos(ang-0.45)*22,foe.y-Math.sin(ang-0.45)*22);
+      c.lineTo(foe.x-Math.cos(ang+0.45)*22,foe.y-Math.sin(ang+0.45)*22);
+      c.closePath(); c.fill();
+      c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
+      c.fillText(s.label,mx,my-8);
+    }
+  }
+}
 function sailPlan(ship, seg, p){
   const bow = bowPos(ship);
   let dx=p.x-bow.x, dy=p.y-bow.y;
@@ -1608,7 +1662,7 @@ function sailSegment(p){
     animateShip(ship, from, 500);
     if (towedFrom) animateShip(towedFrom.ship, towedFrom, 500);
   }
-  ctx.idx++;
+  ctx.idx++; moveTarget=null; cannonPreview=false; hideRadial();
   sfx("sail");
   if (hit){
     log(`⛵ ${def(ship).name} ${hit.type==="island"?"touches an island":hit.type==="ship"?"touches "+def(hit.ship).name:"reaches the edge of the ocean"} and stops.`);

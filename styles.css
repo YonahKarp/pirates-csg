@@ -420,3 +420,15 @@ input{text-align:left!important}
 .ship-art img{background:#fff;border-radius:6px}
 .ship-art img{background:transparent!important;border-radius:0}
 .fleet-thumb{background-image:var(--sea-tex)!important;background-size:cover!important}
+.radial{position:fixed;z-index:60;pointer-events:none}
+.radial .ring{position:absolute;inset:0;border:3px solid rgba(255,217,138,.85);border-radius:50%;
+ box-shadow:0 0 0 4px rgba(60,35,10,.55),inset 0 0 24px rgba(0,0,0,.35)}
+.radial button{position:absolute;width:52px;height:52px;border-radius:50%;pointer-events:auto;
+ font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer;
+ background:radial-gradient(circle at 35% 30%,#6b4a22,#3a2410);color:#ffe9a8;
+ border:2px solid #d9a84e;box-shadow:0 4px 14px rgba(0,0,0,.6)}
+.radial button:active{transform:scale(.92)}
+.radial .r-check{top:-26px;right:-26px;background:radial-gradient(circle at 35% 30%,#3f7a34,#1e4518)}
+.radial .r-x{top:-26px;left:-26px;background:radial-gradient(circle at 35% 30%,#8a3324,#4a1710)}
+.radial .r-cannon{bottom:-26px;left:50%;margin-left:-26px}
+.radial .r-cannon.on{outline:3px solid #ffb27a}
