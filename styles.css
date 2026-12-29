@@ -296,3 +296,5 @@ body{background:#0a0603}
   .filters-drop .pool-filters{flex-direction:column}
   .filters-drop .pool-filters>*{width:100%}
 }
+#builder.overlay{padding:0!important;align-items:stretch!important;justify-content:stretch!important}
+#builder .builder-sheet{height:100dvh!important;max-height:100dvh!important;width:100%!important;max-width:none!important}
