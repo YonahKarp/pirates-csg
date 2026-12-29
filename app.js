@@ -836,6 +836,12 @@ function setMusic(mode){
 }
 function updateMuteBtn(){
   const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
+  const b2=$("#btn-mute2"); if (b2) b2.textContent = muted ? "🔇 Music" : "🔊 Music";
+}
+function toggleMute(){
+  muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
+  if (masterGain) masterGain.gain.value = muted?0:1;
+  updateMuteBtn();
 }
 
 /* ---------- input ---------- */
@@ -1502,11 +1508,8 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   [{label:"Back to the ocean",value:true,primary:true}]);
 $("#btn-end-turn").onclick = endTurn;
 $("#btn-undo").onclick = undo;
-$("#btn-mute").onclick = ()=>{
-  muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
-  if (masterGain) masterGain.gain.value = muted?0:1;
-  updateMuteBtn();
-};
+$("#btn-mute").onclick = toggleMute;
+const mute2=$("#btn-mute2"); if (mute2) mute2.onclick = toggleMute;
 updateMuteBtn();
 document.addEventListener("keydown", e=>{
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); undo(); }
