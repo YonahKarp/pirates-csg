@@ -1515,6 +1515,9 @@ function startMove(ship){
   G.moveCtx = { shipId: ship.uid, segments: moveSegments(ship), idx: 0,
     schoonerUsed:false, moved:false, captainShot:false, wasDockedId: ship.dockedId };
   ship.dockedId = null;
+  { const bow=bowPos(ship), seg=G.moveCtx.segments[0];
+    moveTarget={x:bow.x+Math.cos(ship.heading)*SEG_LEN[seg],
+                y:bow.y+Math.sin(ship.heading)*SEG_LEN[seg]}; }
   hint(`${def(ship).name}: click to sail each segment from her bow. The ghost hull shows where she'll end up (red = would overlap). Docked ships usually sail off at an angle. Segments may be sailed in any order.`);
   updateChrome(); draw();
   // segment chips clickable to reorder remaining segments
