@@ -351,3 +351,5 @@ input{text-align:left;padding:0 14px!important}
 button{border-width:11px;border-image-slice:20% 11% fill}
 input,select,.filters-drop summary{border-width:10px!important;border-image-slice:20% 11% fill!important}
 .pool-filters select{height:52px!important}
+.ship-art{background-image:var(--sea-tex)!important;background-size:cover!important;background-position:center!important}
+input{text-align:center}

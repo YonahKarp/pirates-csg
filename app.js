@@ -519,6 +519,7 @@ function fleetSummary(){
 }
 if (window.WOOD_TEX) document.documentElement.style.setProperty("--wood-tex",`url("${window.WOOD_TEX}")`);
 if (window.BTN_TEX) document.documentElement.style.setProperty("--btn-tex",`url("${window.BTN_TEX}")`);
+if (window.SEA_TEX) document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
   G=null; setMusic("select");
