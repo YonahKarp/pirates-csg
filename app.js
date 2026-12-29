@@ -32,8 +32,11 @@ const CREATURE_ART = {
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
 function shipArt(d){
-  const m=/^([a-z]+)([0-9]+)$/.exec(d.id||"");
-  if (m) return "https://psmlist.com/public/img/gameicons/full/"+m[1].toUpperCase()+"/"+m[2]+".jpg";
+  const col=window.SHIP_COLORS && window.SHIP_COLORS[d.id];
+  if (col && !d.creature){
+    const f="col"+col+"-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp";
+    if (window.ASSET_DATA && window.ASSET_DATA[f]) return assetSrc(f);
+  }
   if (d.creature) return assetSrc("creature-"+d.creature+".webp");
   const fac=(d.faction||"pirate").toLowerCase();
   const file=fac+"-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp";
@@ -1098,7 +1101,8 @@ function drawShip(c, ship){
   // masts / sails fore -> aft
   const mastImgs = d.creature ? CREATURE_ART[d.creature].masts
     : (MAST_IMG[key] || MAST_IMG[Math.min(5,d.masts)])
-        .map(f=>(d.faction||"pirate").toLowerCase()+"-"+f);
+        .map(f=>{const col=window.SHIP_COLORS&&window.SHIP_COLORS[d.id];
+          return col?("col"+col+"-"+f):((d.faction||"pirate").toLowerCase()+"-"+f);});
   for (let i=0;i<d.masts;i++){
     const t = d.masts===1 ? 0.02 : 0.26 - 0.44*(i/(d.masts-1));
     const mx = len*t;
