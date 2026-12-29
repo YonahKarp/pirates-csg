@@ -673,7 +673,7 @@ function shipsTouch(a, b){
 }
 function bowTouchesShip(ship, other){
   const [a,b] = hullSeg(other);
-  return segPointDist(bowPos(ship), a, b) < shipRadius(other) + 12;
+  return segPointDist(bowPos(ship), a, b) < shipRadius(other) + 34;
 }
 function poseCollides(ship, x, y, heading){
   const ghost = { ...ship, x, y, heading };
@@ -1445,7 +1445,7 @@ function lootIsland(isle){
             || dockedHere.find(s=>s.uid===G.selectedId)
             || dockedHere[0];
   G.selectedId = ship.uid;
-  if (canExploreShip(ship)){ exploreIsland(ship, isle); return true; }
+  if (canExploreShip(ship)&&cargoFree(ship)>0){ exploreIsland(ship, isle); return true; }
   if (isle.homeOf===null && !ship.actionUsed)
     hint(`${def(ship).name} is docked here — she can explore (loot) this island at the start of your next turn, or immediately with an Explorer.`);
   else if (isle.homeOf===ship.owner)
@@ -1553,7 +1553,9 @@ function showRadial(plan){
       <button class="r-cannon" title="Cannons in range">💥</button>`;
     document.body.appendChild(radialEl);
     radialEl.querySelector(".r-check").onclick=()=>{ if (moveTarget) sailSegment(moveTarget); };
-    radialEl.querySelector(".r-x").onclick=()=>{ moveTarget=null; cannonPreview=false; hideRadial(); draw(); };
+    radialEl.querySelector(".r-x").onclick=()=>{ const ctx=G&&G.moveCtx;
+      moveTarget=null; cannonPreview=false; hideRadial();
+      if (ctx&&!ctx.moved) cancelMove(); else if (ctx) finishMove(); };
     radialEl.querySelector(".r-cannon").onclick=e=>{ cannonPreview=!cannonPreview;
       e.currentTarget.classList.toggle("on",cannonPreview); draw(); };
   }
@@ -2380,7 +2382,7 @@ document.addEventListener('click',e=>{
 let aiLevel=1, teamsMode="play", editTeamIdx=0;
 const AI_FLEETS={
  1:[{defId:"sm042",crew:[]},{defId:"sm044",crew:[]},{defId:"sm070",crew:["explorer"]}],       // ~23 pts, weak
- 2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm004",crew:["helmsman"]}], // ~35
+ 2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm025",crew:["helmsman"]}],
  3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
 };
 AI_FLEETS[3]=[{defId:"sm041",crew:["captain"]},{defId:"sm045",crew:["helmsman"]}]; // 17+3+18+2=40
@@ -2463,7 +2465,7 @@ async function aiTurn(){
 async function aiAct(ship){
   if (ship.actionUsed) return;
   // explore
-  if (canExploreShip(ship)){
+  if (canExploreShip(ship)&&cargoFree(ship)>0){
     const isle=islandById(ship.dockedId);
     ship.actionUsed=true;
     if (!isle.exploredBy.includes(1)) isle.exploredBy.push(1);
@@ -2488,10 +2490,11 @@ async function aiAct(ship){
   const home=islandById(G.players[1].homeId);
   let target=null;
   if (ship.treasure.length) target=home;
+  else if (cargoFree(ship)<=0) target=foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
   else {
     const wild=G.islands.filter(i=>i.homeOf===null&&i.coins.length)
       .sort((a,b)=>dist(ship,a)-dist(ship,b));
-    target=wild[0]||(aiLevel>=3&&foes[0])||home;
+    target=wild[0]||foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
   }
   startMove(ship);
   let guard=0;
@@ -2508,8 +2511,8 @@ async function aiAct(ship){
     draw();
   }
   if (G.mode==="move") finishMove();
-  // captain shoot after move
-  if (ship.captainShootPending){
+  // shoot after move if in range (captain or level>=2 aggression)
+  if (ship.captainShootPending||aiLevel>=2){
     let b2=null; for (const foe of foes)
       if (cannonShots(ship,foe).some(s=>s.inRange&&!s.blocked)) b2=foe;
     if (b2) await resolveShoot(ship,b2);
