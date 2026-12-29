@@ -202,6 +202,7 @@ function startGame(){
   const prob = fleetProblem(0) || fleetProblem(1);
   if (prob){ $("#builder-msg").textContent = prob; return; }
   G = newGameState();
+  undoStack = [];
   G.islands = placeIslands();
   // first player roll-off (reroll ties)
   let a,b; do { a=d6(); b=d6(); } while (a===b);
@@ -336,7 +337,41 @@ function updateChrome(){
     `<span class="score-chip ${G.phase==="play"&&G.turn===p&&!G.over?"active":""}">
      <span style="color:${PLAYER_COLORS[p]}">●</span> ${PLAYER_NAMES[p]}: 🪙 ${G.players[p].gold} / 16</span>`).join("");
   $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode);
+  const ub=$("#btn-undo"); if (ub) ub.disabled = !undoStack.length;
   renderInspector();
+}
+function canMoveShip(ship){
+  return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
+    !ship.actionUsed && !isDerelict(ship) && !(ship.pinnedBy && isPinned(ship));
+}
+function canShootShip(ship){
+  return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
+    (!ship.actionUsed || ship.captainShootPending) && mastsUp(ship)>0 &&
+    !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length);
+}
+function canExploreShip(ship){
+  const docked = ship.dockedId ? islandById(ship.dockedId) : null;
+  return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
+    !ship.actionUsed && docked && docked.homeOf===null &&
+    ship.dockedAtTurnStart===docked.id;
+}
+/* ---------- undo ---------- */
+let undoStack = [];
+function pushUndo(){
+  if (!G) return;
+  undoStack.push({ g: JSON.parse(JSON.stringify(G)), log: $("#log").innerHTML,
+                   hint: $("#hint").textContent });
+  if (undoStack.length>60) undoStack.shift();
+  const b=$("#btn-undo"); if (b) b.disabled=false;
+}
+function undo(){
+  const snap = undoStack.pop();
+  if (!snap) return;
+  G = snap.g; G.mode=null; G.moveCtx=null;
+  $("#log").innerHTML = snap.log;
+  hint(snap.hint || "");
+  const b=$("#btn-undo"); if (b) b.disabled = !undoStack.length;
+  updateChrome(); draw();
 }
 function cannonLabel(ship){
   return def(ship).cannons.map((c,i)=> ship.mastsUp[i] ? c : "✕").join("-");
@@ -546,6 +581,16 @@ function draw(){
   }
   // shoot range rings
   const s = sel();
+  if (G.mode==="shoot" && s && mouseWorld){
+    const over = shipAt(mouseWorld);
+    if (over && over.owner!==G.turn){
+      const [olen,owid]=SHIP_DIMS[def(over).masts];
+      c.strokeStyle="#ff5a4d"; c.lineWidth=5/cam.scale;
+      c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
+      c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
+      c.fillText("💥 attack "+def(over).name, over.x, over.y-owid/2-34);
+    }
+  }
   if (G.mode==="shoot" && s){
     for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
       c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
@@ -644,8 +689,27 @@ canvas.addEventListener("pointerdown", e=>{
   drag = { x:e.clientX, y:e.clientY, camX:cam.x, camY:cam.y, moved:false };
   canvas.setPointerCapture(e.pointerId);
 });
+let hoverShoot = false;
 canvas.addEventListener("pointermove", e=>{
   mouseWorld = toWorld(e.clientX, e.clientY);
+  // Hovering an enemy ship switches to attack UI (and back when you leave her),
+  // as long as the selected ship can shoot and hasn't started sailing.
+  if (G && G.phase==="play" && !G.over && !drag){
+    const s = sel();
+    const over = shipAt(mouseWorld);
+    const enemy = over && over.owner!==G.turn ? over : null;
+    if (enemy && s && canShootShip(s) &&
+        !(G.mode==="move" && G.moveCtx && G.moveCtx.moved)){
+      if (G.mode!=="shoot"){ G.mode="shoot"; hoverShoot=true; updateChrome(); }
+      canvas.style.cursor="crosshair";
+    } else if (hoverShoot && G.mode==="shoot" && !enemy){
+      hoverShoot=false;
+      G.mode = (G.moveCtx && s && canMoveShip(s)) ? "move" : null;
+      if (!G.mode) G.moveCtx=null;
+      canvas.style.cursor="";
+      updateChrome();
+    } else canvas.style.cursor = enemy ? "crosshair" : "";
+  }
   if (drag){
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if (Math.hypot(dx,dy)>6) drag.moved=true;
@@ -681,30 +745,76 @@ function shipAt(p){
   return best;
 }
 function islandAt(p){ return G.islands.find(i=>dist(p,i) < i.r*1.15); }
+function lootIsland(isle){
+  // Pressing an island you're docked at switches to the loot UI.
+  const dockedHere = G.ships.filter(s=>s.owner===G.turn && !s.sunk && s.dockedId===isle.id);
+  if (!dockedHere.length) return false;
+  const ship = dockedHere.find(s=>s.uid===G.selectedId && canExploreShip(s))
+            || dockedHere.find(s=>canExploreShip(s))
+            || dockedHere.find(s=>s.uid===G.selectedId)
+            || dockedHere[0];
+  G.selectedId = ship.uid;
+  if (canExploreShip(ship)){ exploreIsland(ship, isle); return true; }
+  if (isle.homeOf===null && !ship.actionUsed)
+    hint(`${def(ship).name} is docked here — she can explore (loot) this island at the start of your next turn, or immediately with an Explorer.`);
+  updateChrome(); draw();
+  return true;
+}
+function selectShip(ship){
+  G.selectedId = ship.uid;
+  // Pressing a ship that can move immediately enables the move UI.
+  if (canMoveShip(ship)) startMove(ship);
+  else { updateChrome(); draw(); }
+}
 function handleClick(p){
   if (G.phase==="chooseHome"){
     const isle = islandAt(p); if (isle) chooseHome(isle);
     return;
   }
   if (G.over) return;
-  if (G.mode==="move"){ sailSegment(p); return; }
+  const ship = shipAt(p), isle = islandAt(p), s = sel();
+  if (G.mode==="move"){
+    const ctx=G.moveCtx, moving=shipById(ctx.shipId);
+    if (!ctx.moved && ship && ship.uid===moving.uid){ cancelMove(); return; }
+    if (!ctx.moved && ship && ship.owner===G.turn && ship.uid!==moving.uid){
+      cancelMove(); selectShip(ship); return;
+    }
+    if (!ctx.moved && ship && ship.owner!==G.turn && canShootShip(moving)){
+      resolveShoot(moving, ship); return;
+    }
+    if (!ctx.moved && isle && (ctx.wasDockedId===isle.id ||
+        G.ships.some(x=>x.owner===G.turn && x.dockedId===isle.id))){
+      cancelMove(); lootIsland(isle); return;
+    }
+    sailSegment(p); return;
+  }
   if (G.mode==="schooner"){ schoonerRotate(p); return; }
   if (G.mode==="shoot"){
-    const target = shipAt(p);
-    if (target && target.owner!==G.turn) resolveShoot(sel(), target);
-    else if (target) hint("You cannot shoot at ships in your own fleet. Click an enemy ship, or press Shoot again to cancel.");
-    return;
+    if (ship && ship.owner!==G.turn){ resolveShoot(s, ship); return; }
+    if (ship && ship.owner===G.turn){ hoverShoot=false; G.mode=null; G.moveCtx=null;
+      selectShip(ship); return; }
+    if (isle && lootIsland(isle)){ hoverShoot=false; G.mode=null; return; }
+    hoverShoot=false; G.mode=null; G.moveCtx=null;
+    hint(""); updateChrome(); draw(); return;
   }
-  const ship = shipAt(p);
-  G.selectedId = ship ? ship.uid : null;
+  if (ship && ship.owner!==G.turn && s && canShootShip(s)){
+    resolveShoot(s, ship); return;
+  }
+  if (ship){ selectShip(ship); return; }
+  if (isle && lootIsland(isle)) return;
+  G.selectedId = null;
   updateChrome(); draw();
 }
 
 /* ---------- actions ---------- */
 function startMove(ship){
+  if (G.mode==="move" && G.moveCtx && G.moveCtx.shipId===ship.uid && !G.moveCtx.moved){
+    cancelMove(); return;
+  }
+  pushUndo();
   G.mode = "move";
   G.moveCtx = { shipId: ship.uid, segments: moveSegments(ship), idx: 0,
-    schoonerUsed:false, moved:false, captainShot:false };
+    schoonerUsed:false, moved:false, captainShot:false, wasDockedId: ship.dockedId };
   ship.dockedId = null;
   hint(`${def(ship).name}: click to sail each segment from her bow. The ghost hull shows where she'll end up (red = would overlap). Docked ships usually sail off at an angle. Segments may be sailed in any order.`);
   updateChrome(); draw();
@@ -715,6 +825,14 @@ function startMove(ship){
       if (i>ctx.idx){ [ctx.segments[ctx.idx],ctx.segments[i]]=[ctx.segments[i],ctx.segments[ctx.idx]];
         updateChrome(); startMoveChips(); draw(); } };
   });
+}
+function cancelMove(){
+  const ctx=G.moveCtx; if (!ctx) return;
+  const ship=shipById(ctx.shipId);
+  if (ship && !ctx.moved) ship.dockedId = ctx.wasDockedId;
+  G.mode=null; G.moveCtx=null;
+  undoStack.pop();   // nothing happened, drop the snapshot startMove took
+  hint(""); updateChrome(); draw();
 }
 function startMoveChips(){ /* rebind after re-render */
   document.querySelectorAll(".seg").forEach((el,i)=>{
@@ -885,12 +1003,13 @@ function unloadTreasure(ship){
 function repairShip(ship){
   const i = ship.mastsUp.indexOf(false);
   if (i<0) return;
+  pushUndo();
   ship.mastsUp[i]=true; ship.actionUsed=true;
   log(`🔨 ${def(ship).name} repairs mast ${i+1} (${def(ship).cannons[i]}).`);
   updateChrome(); draw();
 }
 async function exploreIsland(ship, isle, free=false){
-  if (!free) ship.actionUsed=true;
+  if (!free){ pushUndo(); ship.actionUsed=true; }
   if (!isle.exploredBy.includes(ship.owner)) isle.exploredBy.push(ship.owner);
   if (!isle.coins.length){
     log(`🧭 ${def(ship).name} explores — no treasure left on this island.`);
@@ -952,10 +1071,12 @@ function cannonShots(ship, target){
 }
 async function resolveShoot(ship, target){
   const wasCaptain = !!ship.captainShootPending;
-  G.mode=null;
+  G.mode=null; hoverShoot=false;
+  const backToMove = ()=>{ if (G.moveCtx && !G.moveCtx.moved && canMoveShip(ship)) G.mode="move";
+    else G.moveCtx=null; };
   if (target.dockedId && islandById(target.dockedId).homeOf===target.owner){
     hint(`${def(target).name} is docked at her home island and cannot be shot at.`);
-    if (!wasCaptain) { /* action not consumed */ }
+    backToMove();
     updateChrome(); draw(); return;
   }
   const shots = cannonShots(ship,target);
@@ -964,8 +1085,12 @@ async function resolveShoot(ship, target){
     const why = shots.every(s=>!s.inRange) ? "out of range of every cannon" :
       "every line of fire is blocked by an island or ship";
     hint(`${def(target).name} is ${why}. ${def(ship).name}'s action is not used up — move or pick another target.`);
+    backToMove();
     updateChrome(); draw(); return;
   }
+  const hadSnapshot = G.moveCtx && !G.moveCtx.moved;
+  G.moveCtx=null;
+  if (!hadSnapshot) pushUndo();
   if (!wasCaptain) ship.actionUsed=true;
   ship.captainShootPending=false;
   const bonus = hasTag(ship,"plusOneVsEngland") && def(target).faction==="England" ? 1 : 0;
@@ -1148,6 +1273,7 @@ function endGame(winner, why){
 }
 function endTurn(){
   if (G.mode) return;
+  pushUndo();
   for (const s of G.ships) s.captainShootPending=false;
   G.turn = 1-G.turn;
   if (G.turn===G.firstPlayer) G.turnNum++;
@@ -1202,6 +1328,11 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   Terrain, forts, sea creatures, events, equipment and unique treasure come later.</p>`,
   [{label:"Back to the ocean",value:true,primary:true}]);
 $("#btn-end-turn").onclick = endTurn;
+$("#btn-undo").onclick = undo;
+document.addEventListener("keydown", e=>{
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); undo(); }
+  if (e.key==="Escape" && G && G.mode==="move" && G.moveCtx && !G.moveCtx.moved) cancelMove();
+});
 $("#btn-new").onclick = resetToBuilder;
 $("#btn-presets").onclick = loadPresets;
 $("#btn-start").onclick = startGame;
