@@ -330,7 +330,7 @@ function log(html){
   const box = $("#log"); box.prepend(el);
   while (box.children.length > 120) box.lastChild.remove();
 }
-function hint(text){ $("#hint").textContent = text || ""; }
+function hint(text){ const h=$("#hint"); if(h) h.textContent = text || ""; }
 
 /* ---------- modal (promise based) ---------- */
 function showModal(title, bodyHTML, buttons){
@@ -717,7 +717,7 @@ let undoStack = [];
 function pushUndo(){
   if (!G) return;
   undoStack.push({ g: JSON.parse(JSON.stringify(G)), log: $("#log").innerHTML,
-                   hint: $("#hint").textContent });
+                   hint: "" });
   if (undoStack.length>60) undoStack.shift();
   const b=$("#btn-undo"); if (b) b.disabled=false;
 }
