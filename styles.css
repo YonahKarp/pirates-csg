@@ -395,3 +395,10 @@ input{text-align:left!important}
 }
 #inspector .chip,#inspector .stat{background:#2a1a0c!important;color:#f5e3b0!important;
   border:1px solid #7a5527!important}
+.ships-head .filters-drop{flex:0 0 auto}
+.filters-drop[open] .pool-filters{left:auto;right:0}
+.filters-x{position:absolute;top:6px;right:6px;min-height:34px;min-width:38px;
+  border:2px solid #7a5527!important;border-image:none!important;
+  background:linear-gradient(180deg,#54381c,#2a1a0c)!important;border-radius:8px!important;
+  padding:2px 8px;z-index:2}
+.pool-filters{position:relative}

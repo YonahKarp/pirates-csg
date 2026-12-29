@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pirates CSG — Web</title>
-<link rel="stylesheet" href="styles.css?v=20261228u">
+<link rel="stylesheet" href="styles.css?v=20261228v">
 </head>
 <body>
 <header id="topbar">
@@ -56,8 +56,21 @@
 <!-- Fleet builder -->
 <div id="builder" class="overlay hidden">
   <div class="sheet builder-sheet">
-    <div class="builder-top"><details class="filters-drop"><summary>☰</summary>
-        <div class="pool-filters">
+    <div class="builder-top">
+      <button id="btn-builder-back" class="ghost">← Title</button>
+      <input id="fleet-name" type="text" placeholder="Fleet name">
+      <button id="btn-save-fleet" class="primary">💾 Save</button>
+      
+      
+      
+      
+      
+    </div>
+    <div id="builder-msg"></div>
+    <div class="builder-cols">
+      <div class="pool-col">
+        <div class="ships-head"><h2>Ships <span id="pool-count" class="fine"></span></h2><input id="pool-search2" type="search" placeholder="Search ships…"><details class="filters-drop"><summary aria-label="Filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5e3b0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg></summary>
+        <div class="pool-filters"><button type="button" class="filters-x" aria-label="Close filters">✕</button>
           <input id="pool-search" type="search" placeholder="Search 1,000+ ships & sea monsters…">
           <select id="pool-faction"><option value="">All factions</option></select>
           <select id="pool-masts"><option value="">Any masts</option>
@@ -80,20 +93,7 @@
             <option value="name">Name A–Z</option></select>
         </div>
         
-        </details>
-      <button id="btn-builder-back" class="ghost">← Title</button>
-      <input id="fleet-name" type="text" placeholder="Fleet name">
-      <button id="btn-save-fleet" class="primary">💾 Save</button>
-      
-      
-      
-      
-      
-    </div>
-    <div id="builder-msg"></div>
-    <div class="builder-cols">
-      <div class="pool-col">
-        <div class="ships-head"><h2>Ships <span id="pool-count" class="fine"></span></h2><input id="pool-search2" type="search" placeholder="Search ships…"></div>
+        </details></div>
         
         <div id="pool"></div>
       </div>
@@ -118,6 +118,6 @@
 <script src="data.js"></script>
 <script src="assets-data.js"></script>
 <script src="music-data.js"></script>
-<script src="app.js?v=20261228u"></script>
+<script src="app.js?v=20261228v"></script>
 </body>
 </html>

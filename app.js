@@ -2255,3 +2255,9 @@ resize(); fitOcean(); showTitle();
   });
   addEventListener('scroll',hide,true);
 })();
+
+document.addEventListener('click',e=>{
+  if (e.target.closest && e.target.closest('.filters-x')){
+    const d=e.target.closest('.filters-drop'); if(d) d.open=false;
+  }
+});
