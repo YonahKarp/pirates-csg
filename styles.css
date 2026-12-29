@@ -121,9 +121,40 @@ button.big{font-size:17px;padding:10px 22px}
 .choice-list button{text-align:left;padding:10px 14px}
 
 @media (max-width:900px){
-  #layout{flex-direction:column;height:auto}
-  #ocean-wrap{height:62vh;flex:none}
-  #side{width:100%;border-left:none;border-top:3px solid var(--wood)}
+  html,body{height:100dvh}
+  body{display:flex;flex-direction:column}
+  /* compact top bar: one tight block, no giant wrapped pills */
+  #topbar{gap:6px 8px;padding:6px 8px}
+  .brand{font-size:16px}
+  .brand .sub{display:none}
+  #turn-banner{font-size:13px;padding:3px 10px}
+  #scores{gap:6px;font-size:12.5px}
+  .score-chip{padding:3px 9px;white-space:nowrap}
+  .top-actions{margin-left:0;width:100%;gap:6px;overflow-x:auto;flex-wrap:nowrap;
+    scrollbar-width:none;padding-bottom:2px}
+  .top-actions::-webkit-scrollbar{display:none}
+  .top-actions button{flex:none;padding:5px 10px;font-size:13px;white-space:nowrap}
+  /* ocean fills what's left; ship info is a bottom sheet above the fold */
+  #layout{flex-direction:column;flex:1;min-height:0;height:auto}
+  #ocean-wrap{flex:1;min-height:0;height:auto}
+  #side{width:100%;border-left:none;border-top:3px solid var(--wood);
+    max-height:36dvh;flex:none}
+  #inspector{padding:8px 10px}
+  #inspector .card{margin-bottom:6px;padding:8px}
+  #inspector .ship-art img{height:58px}
+  #inspector .actions{position:sticky;bottom:0;background:#fffaf0;padding:6px 0 2px}
+  #log-wrap{min-height:0;max-height:22dvh;padding:6px 10px}
+  #hint{font-size:13px;bottom:8px;padding:6px 10px}
+  #zoomctl{right:8px;top:8px}
+  #zoomctl button{width:34px;height:34px}
+  /* builder */
+  .overlay{padding:8px}
+  .sheet{padding:14px;max-height:96dvh}
+  .builder-sheet h1{font-size:24px}
+  .lede{font-size:14px}
   .builder-cols{grid-template-columns:1fr}
-  #pool{grid-template-columns:1fr}
+  #pool{grid-template-columns:1fr 1fr}
+  .ship-art img{height:64px}
+  .fleet-thumb{width:76px;height:48px}
+  .builder-foot{flex-wrap:wrap;gap:8px}
 }

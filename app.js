@@ -708,6 +708,27 @@ function drawShip(c, ship){
   c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
   c.fillStyle="#fff"; c.fillText(label, 0, wid/2+39);
   c.restore();
+  // derelict: animated smoke rising off the wreck
+  if (isDerelict(ship)){
+    const now = performance.now()/1000;
+    for (let i=0;i<7;i++){
+      const ph = (now*0.22 + i/7 + (ship.uid%5)*0.13) % 1;
+      const sx = ship.x + Math.sin(ph*5+ship.uid)*14 + ph*46;
+      const sy = ship.y - 14 - ph*118;
+      const r = 13 + ph*40;
+      const a = 0.34*(1-ph)*(0.4+0.6*Math.min(1,ph*4));
+      const g = c.createRadialGradient(sx,sy,0,sx,sy,r);
+      g.addColorStop(0,`rgba(52,50,52,${a})`);
+      g.addColorStop(0.65,`rgba(80,78,80,${a*0.55})`);
+      g.addColorStop(1,"rgba(90,88,90,0)");
+      c.fillStyle=g;
+      c.beginPath(); c.arc(sx,sy,r,0,7); c.fill();
+    }
+    // embers at the hull
+    c.fillStyle=`rgba(255,${120+Math.floor(60*Math.sin(now*7+ship.uid))},40,.8)`;
+    c.beginPath(); c.arc(ship.x-8, ship.y-4, 4.5, 0, 7); c.fill();
+    c.beginPath(); c.arc(ship.x+14, ship.y+3, 3.5, 0, 7); c.fill();
+  }
 }
 
 /* ---------- audio: synthesized music + sfx (no audio files) ---------- */
@@ -720,7 +741,17 @@ function initAudio(){
   try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
   masterGain = AC.createGain(); masterGain.gain.value = muted?0:1;
   masterGain.connect(AC.destination);
-  musicGain = AC.createGain(); musicGain.gain.value=0.16; musicGain.connect(masterGain);
+  musicGain = AC.createGain(); musicGain.gain.value=0.20;
+  const lp = AC.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=2600;
+  musicGain.connect(lp); lp.connect(masterGain);
+  // generated impulse reverb so it sounds like a room, not a chip
+  const conv = AC.createConvolver();
+  const irLen = AC.sampleRate*1.8, ir = AC.createBuffer(2, irLen, AC.sampleRate);
+  for (let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch);
+    for (let i=0;i<irLen;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/irLen,2.6); }
+  conv.buffer=ir;
+  const wet = AC.createGain(); wet.gain.value=0.35;
+  musicGain.connect(conv); conv.connect(wet); wet.connect(masterGain);
   sfxGain = AC.createGain(); sfxGain.gain.value=0.5; sfxGain.connect(masterGain);
   startMusic();
 }
@@ -781,58 +812,30 @@ function sfx(name){
     case "ghost": tone(740,t,0.7,{type:"sine",vol:0.2,slide:1180}); break;
   }
 }
-/* Two loops: a slow 3/4 shanty for ship select, a 6/8 jig in game.
-   Melodies are original, in A minor / D minor. 0 = rest. */
-const SONGS = {
-  select: { stepDur: 0.42, // quarter notes, waltz
-    melody: [69,0,72, 76,0,72, 74,0,71, 72,0,0, 69,0,72, 76,0,79, 76,0,74, 72,0,0,
-             69,0,72, 76,0,72, 74,0,71, 72,0,0, 65,0,69, 71,0,68, 69,0,0, 0,0,0],
-    chords: [[57,60,64],[53,57,60],[55,59,62],[57,60,64],
-             [57,60,64],[53,57,60],[52,56,59],[57,60,64]] },
-  game: { stepDur: 0.21, // eighth notes, jig
-    melody: [74,77,81, 79,77,74, 72,74,77, 76,74,72, 74,77,81, 84,81,79,
-             77,76,74, 73,0,73, 74,77,81, 79,77,74, 72,74,77, 76,74,72,
-             69,72,76, 74,72,69, 70,73,76, 74,0,0],
-    chords: [[50,57,62],[50,57,62],[53,57,60],[52,55,59],
-             [50,57,62],[50,57,62],[45,52,57],[50,57,62]] },
+/* Real recordings, streamed:
+   - Ship select: "Drunken Sailor", USNA Midshipmen Glee Club (1977),
+     public domain (U.S. Navy work), via Wikimedia Commons.
+   - In game: "Treasure Hunter" by TAD, CC0, via OpenGameArt. */
+const MUSIC_TRACKS = {
+  select: "https://upload.wikimedia.org/wikipedia/commons/2/29/%22Drunken_Sailor%22%2C_performed_by_the_Midshipmen_Glee_Club_%281977%29.ogg",
+  game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
 };
-function scheduleStep(mode, step, t){
-  const song = SONGS[mode];
-  const note = song.melody[step % song.melody.length];
-  if (note) tone(mf(note), t, song.stepDur*1.9,
-    {type: mode==="game"?"sawtooth":"triangle", vol: mode==="game"?0.10:0.20, dest:musicGain});
-  const barLen = mode==="game" ? 6 : 3;
-  const bar = Math.floor(step/barLen) % song.chords.length;
-  const chord = song.chords[bar];
-  if (step % barLen === 0)
-    tone(mf(chord[0]-12), t, song.stepDur*barLen*0.95,
-      {type:"sine", vol:0.34, dest:musicGain});
-  if (mode==="select" && step % 3 !== 0)
-    chord.forEach(m=>tone(mf(m), t, song.stepDur*0.9,
-      {type:"triangle", vol:0.07, dest:musicGain}));
-  if (mode==="game"){
-    if (step % 3 === 0) noise(t,0.08,{vol:0.05,freq:180,type:"lowpass"});
-    else if (step % 3 === 2){ /* soft offbeat tick via sfxGain is too loud; skip */ }
-    if (step % 6 === 3) chord.forEach(m=>tone(mf(m), t, song.stepDur*2.4,
-      {type:"triangle", vol:0.06, dest:musicGain}));
-  }
-}
+let musicEl = null;
 function startMusic(){
-  if (!AC || musicTimer) return;
-  musicStep=0; nextStepTime=AC.currentTime+0.08;
-  musicTimer=setInterval(()=>{
-    if (!AC) return;
-    const song=SONGS[musicMode];
-    while (nextStepTime < AC.currentTime+0.35){
-      scheduleStep(musicMode, musicStep, nextStepTime);
-      nextStepTime += song.stepDur; musicStep++;
-    }
-  }, 110);
+  if (!musicEl){
+    musicEl = new Audio();
+    musicEl.loop = true;
+    musicEl.volume = 0.32;
+    musicEl.preload = "auto";
+  }
+  const src = MUSIC_TRACKS[musicMode];
+  if (!musicEl.src.endsWith(src.split("/").pop())) musicEl.src = src;
+  if (!muted) musicEl.play().catch(()=>{});
 }
 function setMusic(mode){
   if (musicMode===mode) return;
-  musicMode=mode; musicStep=0;
-  if (AC) nextStepTime=Math.max(nextStepTime, AC.currentTime+0.05);
+  musicMode=mode;
+  if (musicEl){ musicEl.src = MUSIC_TRACKS[mode]; if (!muted) musicEl.play().catch(()=>{}); }
 }
 function updateMuteBtn(){
   const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
@@ -841,6 +844,7 @@ function updateMuteBtn(){
 function toggleMute(){
   muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
   if (masterGain) masterGain.gain.value = muted?0:1;
+  if (musicEl){ if (muted) musicEl.pause(); else musicEl.play().catch(()=>{}); }
   updateMuteBtn();
 }
 
@@ -1519,5 +1523,8 @@ $("#btn-new").onclick = resetToBuilder;
 $("#btn-presets").onclick = loadPresets;
 $("#btn-start").onclick = startGame;
 window.addEventListener("resize", resize);
+// smoke animation tick (only redraws while a derelict is on the ocean)
+setInterval(()=>{ if (G && G.phase==="play" &&
+  G.ships.some(s=>!s.sunk && isDerelict(s))) draw(); }, 130);
 loadPresets();
 resize(); fitOcean(); updateChrome();
