@@ -44,7 +44,27 @@ const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 
 const $ = s => document.querySelector(s);
 const shipDef = id => SHIPS.find(s => s.id === id);
-const crewDef = id => CREW.find(c => c.id === id);
+const ALL_CREW = CREW.concat(typeof CREW_LIBRARY!=="undefined"?CREW_LIBRARY:[]);
+const crewDef = id => ALL_CREW.find(c => c.id === id) ||
+  (typeof EQUIPMENT!=="undefined" ? EQUIPMENT.find(c=>c.id===id) : null);
+function crewFx(c){
+  const t=c.ability||"";
+  return {
+    captain:/may move and shoot using the same move action/.test(t),
+    helmsman:/gets \+S to her base move/.test(t),
+    explorer:/dock and explore a wild island using the same move action/.test(t),
+    cannoneer:/cannons may shoot again if it misses/.test(t),
+    musketeer:/gains one (?:3S|S range cannon)/.test(t),
+    oarsman:/If derelict, this ship gains a base move of S/.test(t),
+    shipwright:/may repair at sea or at any island/.test(t),
+    firepot:/shoot a firepot/.test(t), chainshot:/shoot a chainshot/.test(t),
+    stinkpot:/shoot a stinkpot/.test(t), smokepot:/shooting a smokepot/.test(t),
+    fx: shipFx({id:c.id, ability:t, tags:[]}),
+  };
+}
+function crewHas(ship, key){
+  return ship.crew.some(id=>{ const c=crewDef(id); return c && crewFx(c)[key]; });
+}
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 const shuffle = a => { for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
@@ -76,7 +96,7 @@ const islandById = id => G.islands.find(i => i.id === id);
 const shipById = id => G.ships.find(s => s.uid === id);
 function def(ship){ return shipDef(ship.defId); }
 function hasTag(ship, t){ return def(ship).tags.includes(t); }
-function hasCrew(ship, id){ return ship.crew.includes(id); }
+function hasCrew(ship, id){ return ship.crew.includes(id) || crewHas(ship,id); }
 /* ---------- printed-ability engine ----------
    Parses each ship's printed ability text into effects the engine enforces.
    Covers the keyword families and the recurring printed patterns across the
@@ -207,6 +227,11 @@ function shipFx(d){
 }
 function cannonBonus(ship, target){
   if (ship.abilityCancelled) return 0;
+  let crewB=0;
+  for (const id of ship.crew){ const c=crewDef(id); if(!c) continue;
+    const ce=crewFx(c).fx, tf=def(target).faction;
+    if (ce.cannonVs[tf]) crewB+=ce.cannonVs[tf];
+    if (ce.cannonAny) crewB+=ce.cannonAny; }
   const e=fx(ship), tf=def(target).faction;
   let b=0;
   if (e.cannonVs[tf]) b+=e.cannonVs[tf];
@@ -221,6 +246,7 @@ function cannonBonus(ship, target){
   for (const s of G.ships)
     if (s.owner===ship.owner && s.uid!==ship.uid && !s.sunk &&
         fx(s).auraCannon && dist(s,ship)<=S_LEN) b+=fx(s).auraCannon;
+  b+=crewB;
   const te=fx(target);
   if (te.vulnerableTo && te.vulnerableTo[def(ship).faction])
     b+=te.vulnerableTo[def(ship).faction];
@@ -228,11 +254,13 @@ function cannonBonus(ship, target){
 }
 function boardingBonus(ship, foe){
   if (ship.abilityCancelled) return 0;
+  let crewB=0;
+  for (const id of ship.crew){ const c=crewDef(id); if(c) crewB+=crewFx(c).fx.boarding; }
   const e=fx(ship);
   let b=e.boarding;
   if (def(foe).creature && e.boardingVsMonster) b=Math.max(b,e.boardingVsMonster);
   if (fx(foe).keywords.has("Submarine") && e.boardingVsSub) b=Math.max(b,e.boardingVsSub);
-  return b;
+  return b+crewB;
 }
 
 function mastsUp(ship){ return ship.mastsUp.filter(Boolean).length; }
@@ -301,6 +329,34 @@ function initPoolFilters(){
   for (const key of ["faction","masts","move","pts","type","sort"])
     $("#pool-"+key).addEventListener("change", e=>{ poolFilter[key]=e.target.value; renderBuilder(); });
 }
+function crewPicker(p, fi){
+  const f=fleets[p][fi], d=shipDef(f.defId);
+  const pool=[...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary"),
+              ...(typeof EQUIPMENT!=="undefined"?EQUIPMENT:[])]
+    .filter(c=>!f.crew.includes(c.id));
+  showModal(`Crew & equipment for ${d.name}`,
+    `<input id="crew-search" type="search" placeholder="Search ${pool.length} ${d.faction} crew & equipment…"
+       style="width:100%;padding:8px;border:1.5px solid #b89b5e;border-radius:8px;margin-bottom:8px">
+     <div id="crew-list" style="max-height:46vh;overflow:auto;text-align:left"></div>`,
+    [{label:"Done",value:true,primary:true}]);
+  const list=document.querySelector("#crew-list"), input=document.querySelector("#crew-search");
+  const render=q=>{
+    const matches=pool.filter(c=>!q||c.name.toLowerCase().includes(q)||
+      c.ability.toLowerCase().includes(q)).slice(0,40);
+    list.innerHTML=matches.map(c=>
+      `<div class="crewline" data-add="${c.id}" style="cursor:pointer;padding:6px 4px;border-bottom:1px solid #e3d3a8">
+        <b>${c.name}</b> · ${c.pts} pts${c.faction?" · "+c.faction:" · equipment"}<br>
+        <span style="font-size:12px;opacity:.8">${c.ability.slice(0,140)}</span></div>`).join("")
+      || "<p>No matches.</p>";
+    list.querySelectorAll("[data-add]").forEach(el=>el.onclick=()=>{
+      f.crew.push(el.dataset.add); renderBuilder();
+      document.querySelector("#modal").classList.add("hidden");
+    });
+  };
+  render("");
+  input.addEventListener("input",()=>render(input.value.toLowerCase()));
+  input.focus();
+}
 function renderBuilder(){
   initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
@@ -367,11 +423,15 @@ function renderBuilder(){
           const c=crewDef(id);
           return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
         }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
-        <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':CREW.filter(c=>!f.crew.includes(c.id)).map(c=>
-          `<button data-addcrew="${c.id}" title="${c.ability}">+ ${c.name} (${c.pts})</button>`).join("")}</div>`;
+        <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':
+          CREW.filter(c=>!f.crew.includes(c.id)).map(c=>
+          `<button data-addcrew="${c.id}" title="${c.ability}">+ ${c.name} (${c.pts})</button>`).join("") +
+          `<button data-pickcrew class="primary">+ Named crew / equipment…</button>`}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
         f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });
+      const pick=el.querySelector("[data-pickcrew]");
+      if (pick) pick.onclick = ()=>crewPicker(p, fi);
       el.querySelectorAll("[data-addcrew]").forEach(b => b.onclick = () => {
         f.crew.push(b.dataset.addcrew); renderBuilder(); });
       col.appendChild(el);
@@ -1729,6 +1789,7 @@ async function resolveShoot(ship, target){
   log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
   target.shotAtTurn = G.turnNum*2+G.turn;
   await applyHits(ship, target, hits);
+  await specialShot(ship, target, hits);
   if (fx(ship).mastLossOn1 && rolledOnes && mastsUp(ship)>0){
     const standing=ship.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     ship.mastsUp[standing[standing.length-1]]=false;
@@ -1740,6 +1801,45 @@ async function resolveShoot(ship, target){
     selectShip(ship);
   }
   hint(""); updateChrome(); draw();
+}
+async function specialShot(ship, target, hits){
+  if (target.sunk || dist(ship,target)>S_LEN+60) return;
+  const kinds=[];
+  if (crewHas(ship,"firepot") || ship.crew.some(id=>crewDef(id)&&/Fire Shot/.test(crewDef(id).name))) kinds.push("firepot");
+  if (crewHas(ship,"chainshot") || ship.crew.some(id=>crewDef(id)&&/Chain Shot/.test(crewDef(id).name))) kinds.push("chainshot");
+  if (crewHas(ship,"stinkpot") || ship.crew.some(id=>crewDef(id)&&/Stinkpot/.test(crewDef(id).name))) kinds.push("stinkpot");
+  if (ship.crew.some(id=>crewDef(id)&&/Grape Shot/.test(crewDef(id).name))) kinds.push("grapeshot");
+  if (ship.crew.some(id=>crewDef(id)&&/Exploding Shot/.test(crewDef(id).name))) kinds.push("exploding");
+  if (ship.crew.some(id=>crewDef(id)&&/Grapple Shot/.test(crewDef(id).name))) kinds.push("grapple");
+  if (!kinds.length || ship.specialUsed) return;
+  const choice = await showModal("Special shot",
+    `${def(ship).name} may fire a special shot at ${def(target).name} (within S). Choose:`,
+    [...kinds.map(k=>({label:k[0].toUpperCase()+k.slice(1),value:k,primary:true})),
+     {label:"Normal shot only",value:null}]);
+  if (!choice) return;
+  ship.specialUsed=true;
+  const r=d6(), hit=r>3;
+  log(`🎯 ${def(ship).name} fires ${choice} at ${def(target).name}: 🎲${r} ${hit?"HIT":"miss"}.`);
+  if (!hit) return;
+  if (choice==="firepot"){
+    target.fireMasts=(target.fireMasts||0)+1;
+    log(`🔥 ${def(target).name} gains a fire mast (${target.fireMasts})!`);
+  } else if (choice==="chainshot"){
+    target.immobilized=true;
+    log(`⛓️ ${def(target).name} cannot move next turn (chainshot).`);
+  } else if (choice==="stinkpot"){
+    target.abilityCancelled=true;
+    log(`🤢 ${def(target).name}'s crew cannot use abilities next turn (stinkpot).`);
+  } else if (choice==="grapeshot" && target.crew.length && !fx(target).crewProtected){
+    const lost=target.crew.splice(Math.floor(Math.random()*target.crew.length),1)[0];
+    log(`🍇 Grape shot eliminates ${crewDef(lost).name} from ${def(target).name}!`);
+  } else if (choice==="exploding" && mastsUp(target)>0){
+    const st=target.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
+    target.mastsUp[st[st.length-1]]=false;
+    log(`💥 Exploding shot eliminates an extra mast from ${def(target).name}!`);
+  } else if (choice==="grapple"){
+    await resolveBoarding(ship, target, ship);
+  }
 }
 async function applyHits(ship, target, hits){
   if (hits>0) setTimeout(()=>sfx("hit"),260);
@@ -1961,11 +2061,26 @@ function endTurn(){
     if (s.owner!==G.turn) continue;
     s.actionUsed=false; s.cannoneerUsed=false; s.crewKillUsed=false;
     s.ignoreHitUsed=false; s.ghost=false; s.rerollUsed=false;
-    s.reverseMoveOnly=false; s.filchUsed=false; s.cancelUsed=false; s.abilityCancelled=false; s.extraUsed=false;
+    s.reverseMoveOnly=false; s.filchUsed=false; s.cancelUsed=false; s.abilityCancelled=false; s.extraUsed=false; s.specialUsed=false;
     s.dockedAtTurnStart = s.dockedId;
     isPinned(s);
   }
   G.selectedId=null;
+  for (const s of G.ships){
+    if (s.owner!==G.turn || s.sunk) continue;
+    if (s.immobilized){ s.actionUsed=true; s.immobilized=false;
+      log(`⛓️ ${def(s).name} cannot move this turn (chainshot).`); }
+    if (s.fireMasts){
+      for (let i=0;i<s.fireMasts;i++){
+        const r=d6();
+        if (r===6){ s.fireMasts--; log(`🔥 A fire mast on ${def(s).name} burns out (🎲6).`); }
+        else if (r<=3 && mastsUp(s)>s.fireMasts){ s.fireMasts++;
+          log(`🔥 Fire spreads on ${def(s).name} (🎲${r}) — ${s.fireMasts} fire mast(s)!`); }
+      }
+      if (s.fireMasts>=mastsUp(s) && mastsUp(s)>0)
+        log(`🔥 ${def(s).name} has only fire masts and must be scuttled next turn!`);
+    }
+  }
   // Fear: at the start of the Fear ship owner's turn
   for (const s of G.ships){
     if (s.owner!==G.turn || s.sunk || !fx(s).keywords.has("Fear")) continue;
