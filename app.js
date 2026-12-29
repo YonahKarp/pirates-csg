@@ -94,19 +94,21 @@ function shipFx(d){
   const has = re => re.test(t);
   for (const kw of ["Schooner","Galley","Junk","Longship","Turtle Ship",
       "Broadsides Attack","Fear","Ghost Ship","Windcatcher","Icebreaker",
-      "Submarine","Eternal","Flotilla"])
+      "Submarine","Eternal","Flotilla","Turbine","Catamaran","Hoist",
+      "Switchblade","Scorpion","Mercenary","Native Canoe","Secret Hold",
+      "Sea Monster","Titan","Kraken","Sea Dragon","Octopus"])
     if (new RegExp("\\b"+kw+"\\b").test(t)) e.keywords.add(kw);
   if (d.tags.includes("schooner")) e.keywords.add("Schooner");
   if (d.tags.includes("ghost")) e.keywords.add("Ghost Ship");
   if (d.tags.includes("eternal")) e.keywords.add("Eternal");
   let m;
   const g = re => { const mm=t.match(re); return mm?mm:null; };
-  if (m=g(/gets \+(\d+) to her boarding rolls/)) e.boarding=+m[1];
+  if (m=g(/gets \+(\d+) to (?:her|its) boarding rolls/)) e.boarding=+m[1];
   if (m=g(/gets \+(\d+) instead if her opponent is a sea monster/)) e.boardingVsMonster=+m[1];
   if (m=g(/gets \+(\d+) instead if her opponent is a submarine/)) e.boardingVsSub=+m[1];
   for (const mm of t.matchAll(/gets \+(\d+) to her cannon rolls against (?:the )?(\w+)(?: ships)?/g))
     if (FACTION_WORDS[mm[2]]) e.cannonVs[FACTION_WORDS[mm[2]]]=+mm[1];
-  for (const mm of t.matchAll(/gets \+(\d+) to her cannon rolls against any non-(\w+) ship/g))
+  for (const mm of t.matchAll(/gets \+(\d+) to her cannon rolls against any non[-–](\w+) ship/g))
     if (FACTION_WORDS[mm[2]]) e.cannonVsNon[FACTION_WORDS[mm[2]]]=+mm[1];
   if (m=g(/gets \+(\d+) to her cannon rolls against any ship/)) e.cannonAny=+m[1];
   if (m=g(/gets \+(\d+) to her cannon rolls against that ship/)) e.cannonVsShot=+m[1];
@@ -115,50 +117,102 @@ function shipFx(d){
   if (m=g(/gets \+(\d+) to her cannon rolls for every friendly ship within S/)) e.cannonPerFriendly=+m[1];
   for (const mm of t.matchAll(/(\w+) ships get \+(\d+) to their cannon rolls against this ship/g))
     if (FACTION_WORDS[mm[1]]) (e.vulnerableTo??={})[FACTION_WORDS[mm[1]]]=+mm[2];
-  e.reverseCaptain = has(/After this ship resolves a shoot action, she may move as a free action/);
+  e.reverseCaptain = has(/After this ship resolves a shoot action, she (?:may|can) move as a free action/);
   e.lRangeImmune = has(/L-range cannons (?:cannot|can't) hit this ship/);
   e.closeImmune = has(/cannot be shot at by ships within S of her/);
-  e.rerollAny = has(/Once per turn, you may reroll any die roll you make for this ship/);
+  e.rerollAny = has(/Once per turn, you (?:may|can) reroll any die roll you make for this ship/);
   e.rerollMiss = has(/Once per turn, one of this ship's cannons can shoot again if it misses/);
   e.chooseMast = has(/you choose which mast is eliminated/) || d.tags.includes("chooseMast");
   e.crewKillOnHit = has(/when this ship hits an enemy ship, (?:also )?eliminate one crew/) || d.tags.includes("crewKillOnHit");
-  e.cargoKillOnHit = has(/when this ship hits (?:an enemy|another) ship, (?:you (?:can|may) )?also eliminate one cargo/);
+  e.cargoKillOnHit = has(/when this ship hits (?:an enemy|another) ship, (?:you (?:can|may) )?also eliminate one cargo/i);
   e.doubleMastHit = has(/eliminates two masts with one hit/) || d.tags.includes("doubleMastHit");
   e.twoHitsPerMast = has(/Two hits from the same shoot action are required to eliminate one of this ship's masts/) || d.tags.includes("twoHitsPerMast");
   e.ignoreFirstHit = has(/ignores the first hit she takes each turn/) || d.tags.includes("ignoreFirstHitFull");
-  e.noPin = has(/cannot be pinned/) || d.tags.includes("cannotBePinned") ||
+  e.noPin = has(/(?:cannot|can't) be pinned/) || d.tags.includes("cannotBePinned") ||
             e.keywords.has("Galley") || e.keywords.has("Longship") || e.keywords.has("Submarine");
-  e.ramProof = has(/Ramming cannot eliminate this ship's masts/);
+  e.ramProof = has(/Ramming (?:cannot|can't) eliminate this ship's masts/);
   e.boardingKillAll = has(/eliminate all (?:of )?(?:the other ship's|the) crew/) || d.tags.includes("boardingKillAll");
-  e.boardingTakeAll = has(/wins a boarding party, she may take as much treasure/);
+  e.boardingTakeAll = has(/wins a boarding party, she (?:may|can) take as much treasure/);
   e.noBoardingBonusVs = has(/The boarded ship may not use any boarding bonuses/);
   e.sBoard = has(/initiate a boarding party against a ship up to S away/);
   e.plusSNoCargo = has(/When this ship carries no cargo, she gets \+S to her base move/);
   e.slowAtLimit = has(/base move becomes S when she (?:is at her cargo limit|reaches her cargo limit)/) || d.tags.includes("slowAtCargoLimit");
   e.filch = has(/randomly take one treasure from any ship she touches/);
   e.robbery = has(/randomly trade one treasure with that ship/);
-  e.hiRaider = has(/may dock at an enemy home island and load one treasure/);
+  e.hiRaider = has(/(?:may|can) dock at an enemy home island and (?:load one treasure|take as much treasure)/);
   if (m=g(/One of this ship's treasures is worth \+(\d+) gold when unloaded/)) e.treasureBonus=+m[1];
   if (m=g(/When this ship unloads treasure at your home island, (?:she|it) (?:is worth|gains?) \+(\d+)/)) e.treasureBonus=+m[1];
   e.doubleRange = has(/double the range of this ship's cannons/);
   e.noBlockLoF = has(/Other ships do not block this ship's line of fire/);
   e.mastLossOn1 = has(/Eliminate one of this ship's masts when she rolls a 1 on any cannon roll/);
-  e.crewProtected = has(/crew cannot be eliminated unless she sinks/);
-  e.noShootTreasure = has(/cannot shoot when she carries treasure/) || d.tags.includes("noShootWithTreasure");
-  e.extraAction = has(/roll a d6\. On a 5 or 6, this ship may be given an extra action/);
-  e.captainMoveL = has(/has a captain crew, she gets \+L to her base move/i);
+  e.crewProtected = has(/crew (?:cannot|can't) be eliminated unless she sinks/);
+  e.noShootTreasure = has(/(?:cannot|can't) shoot when she carries treasure/) || d.tags.includes("noShootWithTreasure");
+  e.extraAction = has(/roll a d6\. On a (?:5 or 6|5|6)[^.]*extra action/) ||
+                  has(/On a 5 or 6, this ship (?:may|can) be given an extra action/);
+  e.boardingElimMast = has(/succeeds at a boarding party, it also eliminates (?:a|one) mast/);
+  e.pinnedRetaliate = has(/On the turn this ship is pinned, eliminate one crew/);
+  e.pinnedRetaliateMast = has(/On the turn this ship is pinned, eliminate one crew and one mast/);
+  e.plusLFullMasts = has(/gets \+L to her base move if she has all of her masts/);
+  e.dockExplore = has(/(?:may|can) dock and (?:then )?explore a wild island using the same move action/);
+  e.repairOnSink = has(/When this ship sinks another ship, you (?:may|can) repair one of this ship's masts/);
+  if (m=g(/gets \+(\d+) to her cannon rolls against targets without all their masts/)) e.cannonVsDamaged=+m[1];
+  e.moveAfterUnload = has(/(?:can|may) move S after unloading cargo/);
+  e.trader = has(/trade any one treasure from that island for a random treasure/);
+  e.canceler = has(/one crew or ship within S of this ship (?:cannot|can't) use its ability/);
+  e.cannonsSafe = has(/cannons (?:may not|can't|cannot) be eliminated/);
+  e.crewAnyNation = has(/crew (?:of any nationality )?(?:may|can) use their abilities on this ship/i);
+  e.lookCargo = has(/look at one face-down cargo on any ship/);
+  e.subHunter = has(/can shoot at submerged ships|can attack submerged submarines/);
+  e.derelictS = has(/If derelict, (?:she|this ship) (?:gains a base move of S|can move S)/);
+  if (m=g(/When touching a (\w+) ship, this ship (?:may|can) load as much of that ship's treasure/))
+    e.loadFromFaction = FACTION_WORDS[m[1]] || m[1];
+  e.takeAllTouching = has(/touching another ship, she can randomly take as much treasure/);
+  e.ignoreFirstHit = e.ignoreFirstHit || has(/ignores the first hit it takes each turn/);
+  e.repairAnywhere = has(/can repair at sea or at any island/);
+  e.plusSNearEnemy = has(/within S of an enemy ship, she gets \+S to her base move/);
+  e.markExplored = has(/mark the island as explored without docking/);
+  e.cannotSink = has(/cannot sink/);
+  e.fogInert = has(/fog bank/);
+  e.helmsmanRoll = has(/isn't assigned a Helmsman crew, roll a d6 after she resolves a move action/);
+  e.unloadNearHome = has(/(?:may|can) unload cargo at your home island if she's within S of it/);
+  e.mastsOnlyOn6 = has(/Masts on this ship can't be eliminated by shots unless the cannon roll is a 6/);
+  if (m=g(/has a crew with the Captain keyword, she gets \+(\d+) to her cannon rolls/)) e.cannonWithCaptain=+m[1];
+  e.captainMoveS = has(/Captain keyword, she gets \+\d+ to her cannon rolls and \+S/);
+  e.ramMonsterBonus = has(/wins a ram roll against a sea monster or titan, remove two segments/);
+  e.ownDerelict = has(/You own any derelict this ship explores/);
+  e.revealTreasure = has(/reveal all face-down treasure/) || has(/look at one face-down treasure on any island/);
+  e.noShootDocked = has(/may not be shot at while docked/);
+  e.noCrew = has(/cannot carry crew/);
+  e.neverLastTreasure = has(/(?:may never|can't|cannot) load the last treasure/);
+  e.sinksAtZero = has(/sinks when her last mast is eliminated/);
+  e.extraCannonOn6 = has(/for every cannon roll of 6, the target's controller eliminates an extra/);
+  e.captureCrew = has(/capture the crew with the highest point cost/);
+  e.treasureCannon = has(/eliminate one treasure\. It becomes a 3S cannon/);
+  e.swapTreasureCrew = has(/swap a treasure on the wild island for a crew/);
+  e.parley = has(/\bParley\b/);
+  e.fortImmune = has(/Forts cannot shoot at this ship/);
+  if (m=g(/carries no crew, she gets \+(\d+) cargo capacity/)) e.cargoBonusNoCrew=+m[1];
+  e.plusSFullMasts = has(/gets \+ ?S to her base move if she has all of her masts/);
+  e.sameActionTwice = has(/roll a d6\. On a 5 or 6, this ship (?:may|can) be given the same action/);
+  if (m=g(/has a captain crew, she gets \+(\d+) to her cannon rolls and \+S/i)){
+    e.cannonWithCaptain=+m[1]; e.captainMoveS=true; }
+  if (m=g(/One of this ship's treasures is worth \+(\d+) gold when she docks at your home island/))
+    e.treasureBonus=+m[1];
+  e.captainMoveL = has(/has a (?:crew with the )?captain(?: crew| keyword)?, she gets \+L to her base move/i);
   e.terrainInert = has(/ignores terrain/);
-  e.derelictMove = e.keywords.has("Galley") || e.keywords.has("Longship") || e.keywords.has("Turtle Ship");
+  e.derelictMove = e.derelictS || e.keywords.has("Turbine") || e.keywords.has("Galley") || e.keywords.has("Longship") || e.keywords.has("Turtle Ship");
   e.rotateStern = e.keywords.has("Schooner") || e.keywords.has("Galley") || e.keywords.has("Longship");
   _fxCache.set(d.id, e);
   return e;
 }
 function cannonBonus(ship, target){
+  if (ship.abilityCancelled) return 0;
   const e=fx(ship), tf=def(target).faction;
   let b=0;
   if (e.cannonVs[tf]) b+=e.cannonVs[tf];
   for (const f in e.cannonVsNon) if (tf!==f) b+=e.cannonVsNon[f];
   if (e.cannonAny) b+=e.cannonAny;
+  if (e.cannonVsDamaged && mastsUp(target)<def(target).masts) b+=e.cannonVsDamaged;
   if (e.cannonWithCaptain && hasCrew(ship,"captain")) b+=e.cannonWithCaptain;
   if (e.cannonVsShot && target.shotAtTurn===G.turnNum*2+G.turn) b+=e.cannonVsShot;
   if (e.cannonPerFriendly)
@@ -173,6 +227,7 @@ function cannonBonus(ship, target){
   return b;
 }
 function boardingBonus(ship, foe){
+  if (ship.abilityCancelled) return 0;
   const e=fx(ship);
   let b=e.boarding;
   if (def(foe).creature && e.boardingVsMonster) b=Math.max(b,e.boardingVsMonster);
@@ -572,7 +627,7 @@ function actionButtons(ship){
   const canExplore = !ship.actionUsed && docked && docked.homeOf===null &&
     ship.dockedAtTurnStart===docked.id;
   const canRepair = !ship.actionUsed && mastsUp(ship)<def(ship).masts &&
-    (hasCrew(ship,"shipwright") || (docked && docked.homeOf===ship.owner));
+    (hasCrew(ship,"shipwright") || fx(ship).repairAnywhere || (docked && docked.homeOf===ship.owner));
   return `<div class="actions">
     <button id="act-move" ${canMove?"":"disabled"}>⛵ Move (${moveSegments(ship).join("+")})</button>
     <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot${ship.captainShootPending?" (Captain)":""}</button>
@@ -588,6 +643,13 @@ function actionButtons(ship){
       `<button id="act-sboard">⚔️ Board (S away)</button>`:""}
     ${fx(ship).extraAction && ship.actionUsed && !ship.extraUsed ?
       `<button id="act-extra">🎲 Roll for extra action</button>`:""}
+    ${fx(ship).canceler && !ship.cancelUsed &&
+      G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN) ?
+      `<button id="act-cancel">🚫 Cancel enemy ability</button>`:""}
+    ${(fx(ship).loadFromFaction || fx(ship).takeAllTouching) && !ship.filchUsed && cargoFree(ship)>0 &&
+      G.ships.some(o=>o.uid!==ship.uid&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o)&&
+        (!fx(ship).loadFromFaction || def(o).faction===fx(ship).loadFromFaction)) ?
+      `<button id="act-loadfrom">🪙 Load their treasure</button>`:""}
     </div>
     ${ship.captainShootPending?'<p style="font-size:13px">🧭 Captain aboard: she may still shoot after her move.</p>':
       ship.actionUsed?'<p style="font-size:13px;opacity:.7">This ship has acted this turn.</p>':""}
@@ -667,6 +729,23 @@ function renderInspector(){
     else log(`🎲 ${def(ship).name} rolls ${r} — no extra action.`);
     updateChrome(); draw();
   });
+  on("#act-cancel", ()=>{
+    const foe=G.ships.find(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN);
+    if(!foe) return;
+    ship.cancelUsed=true; foe.abilityCancelled=true;
+    log(`🚫 ${def(ship).name} cancels ${def(foe).name}'s ability this turn.`);
+    updateChrome(); draw();
+  });
+  on("#act-loadfrom", ()=>{
+    const foe=G.ships.find(o=>o.uid!==ship.uid&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o)&&
+      (!fx(ship).loadFromFaction || def(o).faction===fx(ship).loadFromFaction));
+    if(!foe) return;
+    ship.filchUsed=true;
+    const take=Math.min(cargoFree(ship), foe.treasure.length);
+    ship.treasure.push(...foe.treasure.splice(0,take)); sfx("coin");
+    log(`🪙 ${def(ship).name} loads ${take} treasure coin(s) from ${def(foe).name}.`);
+    updateChrome(); draw();
+  });
   on("#act-ghost", ()=>{ ship.ghost=!ship.ghost; sfx("ghost");
     log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
     updateChrome(); draw(); });
@@ -690,6 +769,10 @@ function moveSegments(ship){
   else segs = [...def(ship).move];
   if (fx(ship).plusSNoCargo && cargoUsed(ship)===0) segs.push("S");
   if (fx(ship).captainMoveL && hasCrew(ship,"captain")) segs.push("L");
+  if (fx(ship).plusLFullMasts && mastsUp(ship)===def(ship).masts) segs.push("L");
+  if (fx(ship).captainMoveS && hasCrew(ship,"captain")) segs.push("S");
+  if (fx(ship).plusSFullMasts && mastsUp(ship)===def(ship).masts) segs.push("S");
+  if (fx(ship).plusSNearEnemy && G && G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(o,ship)<=S_LEN)) segs.push("S");
   if (hasCrew(ship,"helmsman")) segs.push("S");
   return segs;
 }
@@ -1443,7 +1526,7 @@ async function finishMove(){
     if (checkWin()) { updateChrome(); draw(); return; }
     // free explore: own token, or Explorer crew dock-and-explore
     if (docked.homeOf===null && docked.coins.length &&
-        (docked.exploredBy.includes(ship.owner) || hasCrew(ship,"explorer"))){
+        (docked.exploredBy.includes(ship.owner) || hasCrew(ship,"explorer") || fx(ship).dockExplore)){
       await exploreIsland(ship, docked, true);
     }
   }
@@ -1478,6 +1561,16 @@ async function finishMove(){
     hint(`${def(ship).name}'s Captain lets her shoot after moving — use her Shoot button when ready.`);
   } else hint("");
   updateChrome(); draw();
+}
+function traderSwap(ship){
+  if (!fx(ship).trader || !ship.treasure.length) return;
+  const others=G.islands.filter(i=>i.homeOf===null&&i.coins.length);
+  if (!others.length) return;
+  const isle=others[Math.floor(Math.random()*others.length)];
+  const mine=ship.treasure.pop();
+  const theirs=isle.coins.splice(Math.floor(Math.random()*isle.coins.length),1)[0];
+  isle.coins.push(mine); ship.treasure.push(theirs);
+  log(`🔁 ${def(ship).name} trades a treasure coin with a distant island (Trader).`);
 }
 function unloadTreasure(ship){
   if (!ship.treasure.length) return;
@@ -1661,6 +1754,11 @@ async function applyHits(ship, target, hits){
     const lost=target.treasure.splice(Math.floor(Math.random()*target.treasure.length),1)[0];
     log(`🪙 ${def(ship).name} also eliminates a treasure coin (${lost} gold) from ${def(target).name}.`);
   }
+  if (fx(target).keywords.has("Catamaran") && !target.secondHullGone){
+    target.secondHullGone=true; mastsToLose=Math.max(0,mastsToLose-1);
+    log(`⛵ ${def(target).name}'s second hull (Catamaran) takes the hit and is eliminated.`);
+    if (!mastsToLose) return;
+  }
   if (fx(target).keywords.has("Turtle Ship")){
     if (target.shell===undefined) target.shell=def(target).masts;
     const absorbed=Math.min(target.shell, mastsToLose);
@@ -1688,6 +1786,7 @@ async function applyHits(ship, target, hits){
   checkWin();
 }
 async function sinkShip(ship, target){
+  if (fx(target).cannotSink){ log(`🛡️ ${def(target).name} cannot sink! She remains derelict.`); return; }
   const gold = target.treasure.reduce((a,b)=>a+b,0);
   if (fx(target).keywords.has("Eternal")){
     const home=islandById(G.players[target.owner].homeId);
@@ -1696,6 +1795,10 @@ async function sinkShip(ship, target){
     log(`👻 ${def(target).name} is Eternal — instead of sinking she appears derelict at her home island. Her treasure is lost.`);
   } else {
     target.sunk=true; target.dockedId=null;
+    if (fx(ship).repairOnSink && mastsUp(ship)<def(ship).masts){
+      ship.mastsUp[ship.mastsUp.indexOf(false)]=true;
+      log(`🔨 ${def(ship).name} repairs a mast after sinking ${def(target).name}.`);
+    }
     if (target.towedById){ const t=shipById(target.towedById); if(t) t.towingId=null; }
     if (target.towingId){ const t=shipById(target.towingId); if(t) t.towedById=null; }
     sfx("sink");
@@ -1729,6 +1832,15 @@ async function resolveRam(ship, victim){
   if (mastsUp(victim)>0 && !fx(ship).noPin && !fx(victim).noPin){
     ship.pinnedBy=victim.uid;
     log(`📌 ${def(ship).name} is pinned against ${def(victim).name} until she moves away or is derelict.`);
+    if (fx(victim).pinnedRetaliate && ship.crew.length && !fx(ship).crewProtected){
+      const lost=ship.crew.splice(Math.floor(Math.random()*ship.crew.length),1)[0];
+      log(`⚔️ On being pinned, ${def(victim).name} eliminates ${crewDef(lost).name} from ${def(ship).name}!`);
+      if (fx(victim).pinnedRetaliateMast && mastsUp(ship)>0){
+        const st=ship.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
+        ship.mastsUp[st[st.length-1]]=false;
+        log(`⚔️ …and eliminates a mast from ${def(ship).name}!`);
+      }
+    }
   }
   // boarding: turn player decides first, then the other; one party only
   let boarder=null;
@@ -1755,6 +1867,11 @@ async function resolveBoarding(ship, victim, boarder){
   log(`⚔️ Boarding! ${def(a).name} rolls ${ra} (d6+${mastsUp(a)} masts${ba?"+"+ba+" ability":""}), ${def(b).name} rolls ${rb} (d6+${mastsUp(b)} masts${bb?"+"+bb+" ability":""}).`);
   if (ra===rb){ log(`⚔️ Boarding is a draw — nothing happens.`); return; }
   const winner = ra>rb?a:b, loser = ra>rb?b:a;
+  if (fx(winner).boardingElimMast && mastsUp(loser)>0){
+    const standing=loser.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
+    loser.mastsUp[standing[standing.length-1]]=false;
+    log(`🦑 ${def(winner).name} also eliminates a mast from ${def(loser).name}!`);
+  }
   if (fx(winner).boardingKillAll && loser.crew.length){
     const all = await showModal("Flying Dutchman",
       `${def(winner).name} won the boarding party and may eliminate <b>all</b> crew on ${def(loser).name} instead of the normal result.`,
@@ -1830,7 +1947,7 @@ function endTurn(){
     if (s.owner!==G.turn) continue;
     s.actionUsed=false; s.cannoneerUsed=false; s.crewKillUsed=false;
     s.ignoreHitUsed=false; s.ghost=false; s.rerollUsed=false;
-    s.reverseMoveOnly=false; s.filchUsed=false;
+    s.reverseMoveOnly=false; s.filchUsed=false; s.cancelUsed=false; s.abilityCancelled=false; s.extraUsed=false;
     s.dockedAtTurnStart = s.dockedId;
     isPinned(s);
   }
