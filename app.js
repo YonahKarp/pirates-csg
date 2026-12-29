@@ -502,16 +502,16 @@ function renderBuilder(){
   const saveBtn=$("#btn-save-fleet");
   if (saveBtn) saveBtn.onclick=()=>{
     fleetNames[buildPlayer]=(nameEl&&nameEl.value.trim())||PLAYER_NAMES[buildPlayer];
-    try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets));
-         localStorage.setItem("pirates-fleet-names", JSON.stringify(fleetNames)); }catch(e){}
+    try{ localStorage.setItem("pirates-fleets-v2", JSON.stringify(fleets));
+         localStorage.setItem("pirates-fleet-names-v2", JSON.stringify(fleetNames)); }catch(e){}
     showTitle();
   };
-  try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets)); }catch(e){}
+  try{ localStorage.setItem("pirates-fleets-v2", JSON.stringify(fleets)); }catch(e){}
 }
 function loadSavedFleets(){
   try{
-    const saved = JSON.parse(localStorage.getItem("pirates-fleets") || "null");
-    const names = JSON.parse(localStorage.getItem("pirates-fleet-names") || "null");
+    const saved = JSON.parse(localStorage.getItem("pirates-fleets-v2") || "null");
+    const names = JSON.parse(localStorage.getItem("pirates-fleet-names-v2") || "null");
     if (Array.isArray(names) && names.length===2) fleetNames=names;
     if (Array.isArray(saved) && saved.length===2 &&
         saved.every(f=>Array.isArray(f) && f.length &&
