@@ -45,7 +45,7 @@ function shipArt(d){
 }
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
 const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
-const PLAYER_NAMES = ["Captain One", "Captain Two"];
+const PLAYER_NAMES = ["You", "Computer"];
 const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 
 const $ = s => document.querySelector(s);
@@ -536,8 +536,7 @@ function showTitle(){
   G=null; setMusic("select");
   $("#builder").classList.add("hidden");
   $("#title").classList.remove("hidden");
-  $("#title-fleets").innerHTML =
-    "Fleets ready to sail:<br>" + fleetSummary();
+
   $("#log").innerHTML=""; hint(""); updateChrome(); draw();
 }
 function loadPresets(){
@@ -579,7 +578,9 @@ function startGame(){
       `${PLAYER_NAMES[1]} <span class="dice">${b}</span> — ${PLAYER_NAMES[G.firstPlayer]} goes first.`);
   // Opponent chooses your home island: last player picks first player's home.
   G.chooseFor = G.firstPlayer;
-  hint(`${PLAYER_NAMES[1-G.chooseFor]}: click an island to choose ${PLAYER_NAMES[G.chooseFor]}'s home island.`);
+  hint(G.chooseFor===0 ? "The computer chooses your home island…"
+                       : "Click an island to choose the computer's home island.");
+  if (G.chooseFor===0) setTimeout(()=>aiChooseHome(),900);
   updateChrome(); fitOcean(); draw();
 }
 function chooseHome(island){
@@ -589,7 +590,9 @@ function chooseHome(island){
   log(`🏝️ ${PLAYER_NAMES[1-p]} chose ${PLAYER_NAMES[p]}'s home island.`);
   if (G.players[1-p].homeId === null){
     G.chooseFor = 1-p;
-    hint(`${PLAYER_NAMES[p]}: click an island to choose ${PLAYER_NAMES[1-p]}'s home island.`);
+    hint(G.chooseFor===0 ? "The computer chooses your home island…"
+                         : "Click an island to choose the computer's home island.");
+    if (G.chooseFor===0) setTimeout(()=>aiChooseHome(),900);
   } else {
     setupShipsAndTreasure();
   }
@@ -1820,7 +1823,7 @@ async function exploreIsland(ship, isle, free=false){
   await new Promise(resolve=>{
     $("#modal-title").textContent = `🧭 ${def(ship).name} explores`;
     $("#modal-body").innerHTML =
-      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure (other captain, avert your eyes!).
+      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure the computer can't see this.
        Cargo space free: <b>${freeCargo}</b>. Click coins to load them; the rest stay face-down.</p>
        <div class="coin-pick">${isle.coins.map((v,i)=>
          `<div class="coin" data-i="${i}" title="${v} gold">${v}</div>`).join("")}</div>
@@ -1889,6 +1892,7 @@ function diceRoll(labels){
       <p class="fine">Tap the dice to roll</p></div>`;
     document.body.appendChild(ov);
     let done=false;
+    if (G && G.turn===1) setTimeout(()=>ov.click(),600);
     ov.addEventListener("click",()=>{
       if (done) return; done=true;
       const dice=[...ov.querySelectorAll(".die")];
@@ -2310,7 +2314,7 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   <p style="opacity:.75">v1 notes: crew are open information in hotseat play.
   Terrain, forts, sea creatures, events, equipment and unique treasure come later.</p>`,
   [{label:"Back to the ocean",value:true,primary:true}]);
-$("#btn-end-turn").onclick = endTurn;
+$("#btn-end-turn").onclick = ()=>{ endTurn(); if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,50); };
 $("#btn-undo").onclick = undo;
 $("#btn-mute").onclick = toggleMute;
 const mute2=$("#btn-mute2"); if (mute2) mute2.onclick = toggleMute;
@@ -2377,3 +2381,154 @@ document.addEventListener('click',e=>{
     const d=e.target.closest('.filters-drop'); if(d) d.open=false;
   }
 });
+
+/* ---------- single player vs computer + teams ---------- */
+let aiLevel=1, teamsMode="play", editTeamIdx=0;
+const AI_FLEETS={
+ 1:[{defId:"sm042",crew:[]},{defId:"sm044",crew:[]},{defId:"sm070",crew:["explorer"]}],       // ~23 pts, weak
+ 2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm004",crew:["helmsman"]}], // ~35
+ 3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
+};
+AI_FLEETS[3]=[{defId:"sm041",crew:["captain"]},{defId:"sm045",crew:["helmsman"]}]; // 17+3+18+2=40
+function loadTeams(){
+  try{ const t=JSON.parse(localStorage.getItem("pirates-teams-v1")||"null");
+    if (Array.isArray(t)&&t.length) return t; }catch(e){}
+  return [{name:"Harbinger's Crew",ships:JSON.parse(JSON.stringify(fleets[0]))},
+          {name:"Royal Navy",ships:[{defId:"sm041",crew:["captain"]},{defId:"sm070",crew:["helmsman"]}]}];
+}
+let teams=loadTeams();
+function saveTeams(){ try{localStorage.setItem("pirates-teams-v1",JSON.stringify(teams));}catch(e){} }
+function teamPoints(t){ return t.ships.reduce((n,f)=>n+shipDef(f.defId).pts+f.crew.reduce((m,id)=>m+crewDef(id).pts,0),0); }
+function showTeams(mode){
+  teamsMode=mode;
+  $("#title").classList.add("hidden"); $("#builder").classList.add("hidden");
+  $("#teams").classList.remove("hidden");
+  $("#teams-title").textContent = mode==="play" ? "Choose Your Team" : "Your Teams";
+  const lr=$("#level-row");
+  lr.innerHTML = mode==="play" ? [1,2,3].map(l=>
+    `<button data-level="${l}" class="${l===aiLevel?"on":""}">Computer Level ${l}</button>`).join("") : "";
+  lr.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{aiLevel=+b.dataset.level;showTeams(mode);});
+  const list=$("#teams-list"); list.innerHTML="";
+  teams.forEach((t,i)=>{
+    const el=document.createElement("div"); el.className="team-card";
+    el.innerHTML=`<div><h3>${t.name}</h3><p>${teamPoints(t)} / 40 pts · ${
+      t.ships.map(f=>shipDef(f.defId).name).join(", ")||"no ships yet"}</p></div>
+      <div>${mode==="play"?`<button class="primary" data-sail>Sail ⚔️</button>`:""}
+      <button data-edit>Edit</button></div>`;
+    const sail=el.querySelector("[data-sail]");
+    if (sail) sail.onclick=()=>{
+      if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
+      fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(AI_FLEETS[aiLevel]))];
+      fleetNames=[t.name,"Computer Lv"+aiLevel];
+      $("#teams").classList.add("hidden"); startGame();
+    };
+    el.querySelector("[data-edit]").onclick=()=>editTeam(i);
+    list.appendChild(el);
+  });
+}
+function editTeam(i){
+  editTeamIdx=i; buildPlayer=0;
+  fleets[0]=JSON.parse(JSON.stringify(teams[i].ships));
+  fleetNames[0]=teams[i].name;
+  $("#teams").classList.add("hidden"); $("#builder").classList.remove("hidden");
+  renderBuilder();
+}
+$("#btn-new-team").onclick=()=>{
+  teams.push({name:"New Team "+(teams.length+1),ships:[]}); saveTeams();
+  editTeam(teams.length-1);
+};
+$("#btn-teams-back").onclick=()=>{ $("#teams").classList.add("hidden"); showTitle(); };
+$("#btn-title-play").onclick=()=>showTeams("play");
+$("#btn-title-builder").onclick=()=>showTeams("build");
+// builder Save -> back to teams screen
+const _origRenderBuilder=renderBuilder;
+renderBuilder=function(){
+  _origRenderBuilder();
+  const saveBtn=$("#btn-save-fleet");
+  if (saveBtn) saveBtn.onclick=()=>{
+    const nameEl=$("#fleet-name");
+    teams[editTeamIdx]={name:(nameEl&&nameEl.value.trim())||teams[editTeamIdx].name,
+      ships:JSON.parse(JSON.stringify(fleets[0]))};
+    saveTeams(); $("#builder").classList.add("hidden"); showTeams(teamsMode);
+  };
+};
+$("#btn-builder-back").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function aiPace(start){ const left=1000-(performance.now()-start); if (left>0) await sleep(left); }
+async function aiTurn(){
+  if (!G||G.over||G.turn!==1) return;
+  for (const ship of G.ships.filter(s=>s.owner===1&&!s.sunk)){
+    if (!G||G.over||G.turn!==1) return;
+    const t0=performance.now();
+    await aiAct(ship);
+    await aiPace(t0);
+  }
+  if (G&&!G.over&&G.turn===1){ const t0=performance.now(); endTurn(); await aiPace(t0); }
+}
+async function aiAct(ship){
+  if (ship.actionUsed) return;
+  // explore
+  if (canExploreShip(ship)){
+    const isle=islandById(ship.dockedId);
+    ship.actionUsed=true;
+    if (!isle.exploredBy.includes(1)) isle.exploredBy.push(1);
+    const coins=[...isle.coins].sort((a,b)=>b-a);
+    let free=cargoFree(ship); const take=[];
+    for (const v of coins){ if (free>0){take.push(v);free--;} }
+    for (const v of take){ isle.coins.splice(isle.coins.indexOf(v),1); ship.treasure.push(v); }
+    log(`🧭 ${def(ship).name} explores and loads ${take.length} coin(s).`);
+    updateChrome(); draw(); return;
+  }
+  // shoot best target
+  const foes=G.ships.filter(s=>s.owner===0&&!s.sunk);
+  let best=null,bestScore=-1;
+  for (const foe of foes){
+    const shots=cannonShots(ship,foe).filter(s=>s.inRange&&!s.blocked);
+    const score=shots.length*(aiLevel>=2?1:Math.random());
+    if (shots.length&&score>bestScore){best=foe;bestScore=score;}
+  }
+  if (best&&canShootShip(ship)){ await resolveShoot(ship,best); return; }
+  if (!canMoveShip(ship)){ ship.actionUsed=true; return; }
+  // move: home if treasure, else nearest wild island with coins, else enemy (lv3)
+  const home=islandById(G.players[1].homeId);
+  let target=null;
+  if (ship.treasure.length) target=home;
+  else {
+    const wild=G.islands.filter(i=>i.homeOf===null&&i.coins.length)
+      .sort((a,b)=>dist(ship,a)-dist(ship,b));
+    target=wild[0]||(aiLevel>=3&&foes[0])||home;
+  }
+  startMove(ship);
+  let guard=0;
+  while (G.mode==="move"&&G.moveCtx&&guard++<6){
+    const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
+    const bow=bowPos(ship);
+    const aim=aiLevel===1
+      ? {x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500}
+      : {x:target.x,y:target.y};
+    moveTarget=aim;
+    const before={x:ship.x,y:ship.y};
+    sailSegment(aim);
+    if (ship.x===before.x&&ship.y===before.y) break;
+    draw();
+  }
+  if (G.mode==="move") finishMove();
+  // captain shoot after move
+  if (ship.captainShootPending){
+    let b2=null; for (const foe of foes)
+      if (cannonShots(ship,foe).some(s=>s.inRange&&!s.blocked)) b2=foe;
+    if (b2) await resolveShoot(ship,b2);
+  }
+  updateChrome(); draw();
+}
+
+function aiChooseHome(){
+  if (!G||G.phase!=="chooseHome") return;
+  const free=G.islands.filter(i=>i.homeOf===null);
+  if (free.length) chooseHome(free[Math.floor(Math.random()*free.length)]);
+}
+// after setup, if computer goes first
+const _setupShipsAndTreasure=setupShipsAndTreasure;
+setupShipsAndTreasure=function(){ _setupShipsAndTreasure();
+  if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,900); };

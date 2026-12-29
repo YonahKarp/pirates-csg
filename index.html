@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pirates CSG — Web</title>
-<link rel="stylesheet" href="styles.css?v=20261229w">
+<link rel="stylesheet" href="styles.css?v=20261229x">
 </head>
 <body>
 <header id="topbar">
@@ -43,16 +43,23 @@
   <div class="sheet title-sheet">
     <img class="title-logo" id="title-logo" alt="Pirates CSG">
     <p class="title-sub">The constructible strategy game, on the web.<br>
-    Two captains, one ocean, 40 points each — first home with 16 gold wins.</p>
+    You against the computer, 40 points — first home with 16 gold wins.</p>
     <div class="title-actions">
       <button id="btn-title-builder" class="primary big">🛠 Team Builder</button>
-      <button id="btn-title-play" class="primary big">⚔️ Local Multiplayer</button>
+      <button id="btn-title-play" class="primary big">⚔️ Single Player vs Computer</button>
     </div>
-    <p id="title-fleets" class="fine"></p>
+    
     <button id="btn-mute3" class="ghost title-mute" title="Music & sound on/off">🔊 Music</button>
   </div>
 </div>
 
+<div id="teams" class="overlay hidden"><div class="sheet teams-sheet">
+<h2 id="teams-title">Your Teams</h2>
+<div id="level-row" class="level-row"></div>
+<div id="teams-list"></div>
+<div class="teams-actions"><button id="btn-new-team" class="primary big">＋ Build New Team</button>
+<button id="btn-teams-back" class="ghost">← Title</button></div>
+</div></div>
 <!-- Fleet builder -->
 <div id="builder" class="overlay hidden">
   <div class="sheet builder-sheet">
@@ -119,6 +126,6 @@
 <script src="assets-data.js"></script>
 <script src="music-data.js"></script>
 <script src="ship-colors.js"></script>
-<script src="app.js?v=20261229w"></script>
+<script src="app.js?v=20261229x"></script>
 </body>
 </html>

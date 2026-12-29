@@ -432,3 +432,9 @@ input{text-align:left!important}
 .radial .r-x{top:-26px;left:-26px;background:radial-gradient(circle at 35% 30%,#8a3324,#4a1710)}
 .radial .r-cannon{bottom:-26px;left:50%;margin-left:-26px}
 .radial .r-cannon.on{outline:3px solid #ffb27a}
+.teams-sheet{max-width:760px;width:94vw;max-height:92dvh;overflow:auto}
+.team-card{display:flex;gap:12px;align-items:center;justify-content:space-between;
+ background:rgba(0,0,0,.35);border:1px solid #d9a84e;border-radius:12px;padding:12px;margin:10px 0}
+.level-row{display:flex;gap:8px;margin:10px 0}
+.level-row button.on{outline:3px solid #ffd98a}
+.teams-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
