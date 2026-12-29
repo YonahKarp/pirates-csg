@@ -415,3 +415,5 @@ input{text-align:left!important}
 @media (max-width:900px){ #btn-end-turn{min-height:36px;padding:0 10px} }
 .fleet-ship .ship-stats,.fleet-ship .stats{display:flex;flex-wrap:wrap;gap:6px}
 .fleet-ship .chip{flex:0 0 auto}
+.stat-chips{display:flex!important;flex-wrap:wrap;gap:6px;width:100%}
+.stat-chips>span{flex:0 0 auto}
