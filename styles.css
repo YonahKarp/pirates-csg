@@ -384,3 +384,12 @@ input{text-align:left!important}
 #inspector,#inspector .card{background:linear-gradient(180deg,rgba(30,19,8,.96),rgba(16,9,3,.96))!important;color:#f0e2c4!important}
 #inspector h2,#inspector h3{color:#ffd873!important}
 #inspector .meta,#inspector .fine{color:#c9ab72!important}
+#zoomctl{display:none!important}
+@media (max-width:900px){
+  #topbar{padding:2px 8px!important;min-height:0!important;gap:8px}
+  #topbar .brand{font-size:17px}
+  #topbar .brand .sub{display:none}
+  #turn-banner{font-size:14px}
+  .game-menu summary{min-height:36px;border-width:8px}
+  #side{max-height:44dvh!important}
+}
