@@ -393,3 +393,5 @@ input{text-align:left!important}
   .game-menu summary{min-height:36px;border-width:8px}
   #side{max-height:44dvh!important}
 }
+#inspector .chip,#inspector .stat{background:#2a1a0c!important;color:#f5e3b0!important;
+  border:1px solid #7a5527!important}
