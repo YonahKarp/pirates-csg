@@ -291,27 +291,35 @@ function fleetProblem(p){
   }
   return null;
 }
-const poolFilter = { q:"", faction:"", set:"" };
+const poolFilter = { q:"", faction:"", masts:"", move:"", pts:"", type:"", sort:"" };
 function initPoolFilters(){
-  const fSel=$("#pool-faction"), sSel=$("#pool-set");
+  const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
   [...new Set(SHIPS.map(d=>d.faction))].sort().forEach(f=>{
     const o=document.createElement("option"); o.value=f; o.textContent=f; fSel.appendChild(o); });
-  [...new Set(SHIPS.map(d=>d.set))].sort().forEach(s=>{
-    const o=document.createElement("option"); o.value=s; o.textContent=s; sSel.appendChild(o); });
   $("#pool-search").addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase(); renderBuilder(); });
-  fSel.addEventListener("change", e=>{ poolFilter.faction=e.target.value; renderBuilder(); });
-  sSel.addEventListener("change", e=>{ poolFilter.set=e.target.value; renderBuilder(); });
+  for (const key of ["faction","masts","move","pts","type","sort"])
+    $("#pool-"+key).addEventListener("change", e=>{ poolFilter[key]=e.target.value; renderBuilder(); });
 }
 function renderBuilder(){
   initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
-  const matches = SHIPS.filter(d =>
+  let matches = SHIPS.filter(d =>
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
-    (!poolFilter.set || d.set===poolFilter.set) &&
+    (!poolFilter.masts || (poolFilter.masts==="6" ? d.masts>=6 : d.masts===+poolFilter.masts)) &&
+    (!poolFilter.move || (poolFilter.move==="fast" ? d.move.length>=2
+                          : d.move.join("+")===poolFilter.move)) &&
+    (!poolFilter.pts || d.pts<=+poolFilter.pts) &&
+    (!poolFilter.type || (poolFilter.type==="creature" ? !!d.creature : !d.creature)) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
       (d.ability||"").toLowerCase().includes(poolFilter.q) ||
       (d.creature && "sea monster creature".includes(poolFilter.q))));
+  if (poolFilter.sort){
+    const by={ "pts-asc":(x,y)=>x.pts-y.pts, "pts-desc":(x,y)=>y.pts-x.pts,
+      "masts-desc":(x,y)=>y.masts-x.masts, "cargo-desc":(x,y)=>y.cargo-x.cargo,
+      "name":(x,y)=>x.name.localeCompare(y.name) }[poolFilter.sort];
+    if (by) matches=[...matches].sort(by);
+  }
   const shown = matches.slice(0, 60);
   const pc=$("#pool-count");
   if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>60?", showing 60 — search to narrow":""})`;
@@ -1154,6 +1162,12 @@ const MUSIC_TRACKS = {
   game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
 };
 let musicEl = null;
+document.addEventListener("visibilitychange", ()=>{
+  if (!musicEl) return;
+  if (document.hidden) musicEl.pause();
+  else if (!muted) musicEl.play().catch(()=>{});
+});
+window.addEventListener("pagehide", ()=>{ if (musicEl) musicEl.pause(); });
 function startMusic(){
   if (!musicEl){
     musicEl = new Audio();
@@ -1163,7 +1177,7 @@ function startMusic(){
   }
   const src = MUSIC_TRACKS[musicMode];
   if (!musicEl.src.endsWith(src.split("/").pop())) musicEl.src = src;
-  if (!muted) musicEl.play().catch(()=>{});
+  if (!muted && !document.hidden) musicEl.play().catch(()=>{});
 }
 function setMusic(mode){
   if (musicMode===mode) return;
