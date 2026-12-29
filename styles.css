@@ -402,3 +402,12 @@ input{text-align:left!important}
   background:linear-gradient(180deg,#54381c,#2a1a0c)!important;border-radius:8px!important;
   padding:2px 8px;z-index:2}
 .pool-filters{position:relative}
+@media (max-width:900px){ #log-wrap{display:none!important} }
+.dice-overlay{z-index:120}
+.dice-sheet{text-align:center;max-width:min(92vw,520px)}
+.dice-row{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:14px 0}
+.die{font-size:76px;line-height:1;color:#f5e3b0;cursor:pointer;
+  text-shadow:0 6px 18px rgba(0,0,0,.8)}
+.die.spinning{animation:die-spin .18s linear infinite}
+@keyframes die-spin{from{transform:rotate(-14deg) scale(1)}50%{transform:rotate(14deg) scale(1.12)}to{transform:rotate(-14deg) scale(1)}}
+.die-label{color:#c9ab72;font-size:13px}

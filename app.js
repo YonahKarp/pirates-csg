@@ -939,9 +939,17 @@ function draw(){
   if (!canvas.width) return;
   const c = ctx2d, W = canvas.width/devicePixelRatio, H = canvas.height/devicePixelRatio;
   c.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
-  const grad = c.createLinearGradient(0,0,0,H);
-  grad.addColorStop(0,"#17617c"); grad.addColorStop(1,"#0d4258");
-  c.fillStyle = grad; c.fillRect(0,0,W,H);
+  c.fillStyle = "#0a2a3a"; c.fillRect(0,0,W,H);
+  if (window.SEA_TEX){
+    if (!draw.seaImg){ draw.seaImg=new Image(); draw.seaImg.src=window.SEA_TEX; }
+    const si=draw.seaImg;
+    if (si.complete && si.naturalWidth){
+      const pat=c.createPattern(si,"repeat");
+      c.save(); c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
+      c.fillStyle=pat; c.fillRect(cam.x-W/cam.scale, cam.y-H/cam.scale, 2*W/cam.scale, 2*H/cam.scale);
+      c.restore();
+    }
+  }
   c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
   // ocean bounds + wave speckles
   c.strokeStyle="rgba(255,255,255,.35)"; c.lineWidth=3/cam.scale;
@@ -1797,6 +1805,31 @@ function cannonShots(ship, target){
   }
   return shots;
 }
+const DIE_FACES=["⚀","⚁","⚂","⚃","⚄","⚅"];
+function diceRoll(labels){
+  return new Promise(resolve=>{
+    const values=labels.map(()=>d6());
+    const ov=document.createElement("div"); ov.className="overlay dice-overlay";
+    ov.innerHTML=`<div class="sheet dice-sheet"><h2>🎲 Fire!</h2>
+      <div class="dice-row">${labels.map((l,i)=>
+        `<div class="die-wrap"><div class="die" data-i="${i}">⚅</div><div class="die-label">${l}</div></div>`).join("")}</div>
+      <p class="fine">Tap the dice to roll</p></div>`;
+    document.body.appendChild(ov);
+    let done=false;
+    ov.addEventListener("click",()=>{
+      if (done) return; done=true;
+      const dice=[...ov.querySelectorAll(".die")];
+      dice.forEach(d=>d.classList.add("spinning"));
+      const iv=setInterval(()=>dice.forEach(d=>d.textContent=DIE_FACES[Math.floor(Math.random()*6)]),70);
+      sfx("dice");
+      setTimeout(()=>{
+        clearInterval(iv);
+        dice.forEach((d,i)=>{ d.classList.remove("spinning"); d.textContent=DIE_FACES[values[i]-1]; });
+        setTimeout(()=>{ ov.remove(); resolve(values); },650);
+      },700);
+    });
+  });
+}
 async function resolveShoot(ship, target){
   const wasCaptain = !!ship.captainShootPending;
   G.mode=null; hoverShoot=false;
@@ -1831,8 +1864,18 @@ async function resolveShoot(ship, target){
     rolls.push(`${s.label}: 🎲${r}${bonus?"+"+bonus:""}${s.needSix?" (needs 6)":""} ${hit?"💥 HIT":"miss"}`);
     return hit;
   };
+  const diceValues = await diceRoll(firing.map(s=>s.label));
+  let diceIdx=0; const origD6=d6;
+  // rollShot uses d6(); feed it the shown dice in order
+  const queue=[...diceValues];
   let missed=[];
-  for (const s of firing){ if (rollShot(s)) hits++; else missed.push(s); }
+  for (const s of firing){
+    const r=queue.shift();
+    if (r===1) rolledOnes++;
+    const hit = r!==1 && (s.needSix ? r===6 : (r+bonus) > s.rank);
+    rolls.push(`${s.label}: 🎲${r}${bonus?"+"+bonus:""}${s.needSix?" (needs 6)":""} ${hit?"💥 HIT":"miss"}`);
+    if (hit) hits++; else missed.push(s);
+  }
   // Cannoneer: once per turn, one missed cannon shoots again
   if (missed.length && hasCrew(ship,"cannoneer") && !ship.cannoneerUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
