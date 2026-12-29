@@ -345,3 +345,5 @@ input{text-align:left;padding:0 14px!important}
 .builder-top button,.builder-top input{height:48px}
 .filters-drop summary{display:inline-flex;align-items:center;justify-content:center;
   min-height:48px;min-width:52px;padding:0 10px}
+.ship-art{background:radial-gradient(ellipse at 50% 30%,#16485e,#0a2a3a 55%,#051a26)!important;
+  box-shadow:inset 0 0 24px rgba(0,0,0,.8)}
