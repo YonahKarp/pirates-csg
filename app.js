@@ -688,13 +688,10 @@ function lineBlocked(from, to, ignoreShip, alsoIgnore){
 /* ---------- chrome / inspector ---------- */
 function updateChrome(){
   const banner = $("#turn-banner"), scores = $("#scores");
-  if (!G){ banner.textContent = "Build your fleets"; scores.innerHTML=""; return; }
+  if (!G){ banner.textContent = "Build your fleets"; return; }
   if (G.phase==="chooseHome") banner.textContent = "Choosing home islands";
   else if (G.over) banner.textContent = `🏆 ${PLAYER_NAMES[G.winner]} wins!`;
   else banner.textContent = `${PLAYER_NAMES[G.turn]}'s turn · round ${G.turnNum}`;
-  scores.innerHTML = [0,1].map(p =>
-    `<span class="score-chip ${G.phase==="play"&&G.turn===p&&!G.over?"active":""}">
-     <span style="color:${PLAYER_COLORS[p]}">●</span> ${PLAYER_NAMES[p]}: 🪙 ${G.players[p].gold} / 16</span>`).join("");
   $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode);
   const ub=$("#btn-undo"); if (ub) ub.disabled = !undoStack.length;
   renderInspector();

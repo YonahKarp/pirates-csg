@@ -371,3 +371,16 @@ button[data-rm],#zoomctl button{border:2px solid #7a5527!important;border-image:
   letter-spacing:.04em;text-transform:uppercase}
 input,select,textarea{font-size:16px!important}
 input{text-align:left!important}
+#hint{display:none!important}
+#scores{display:none!important}
+.game-menu{position:relative;z-index:60}
+.game-menu summary{list-style:none;cursor:pointer;font-size:20px;color:#f5e3b0;
+  border:10px solid transparent;border-image:var(--btn-tex) 20% 11% fill / 10px stretch;
+  padding:2px 8px;min-height:44px;display:inline-flex;align-items:center}
+.game-menu summary::-webkit-details-marker{display:none}
+.game-menu .top-actions{position:absolute;left:0;top:calc(100% + 6px);display:flex;
+  flex-direction:column;gap:8px;background:rgba(16,9,3,.97);border:2px solid #7a5527;
+  border-radius:12px;padding:10px;box-shadow:0 16px 40px rgba(0,0,0,.85);min-width:190px}
+#inspector,#inspector .card{background:linear-gradient(180deg,rgba(30,19,8,.96),rgba(16,9,3,.96))!important;color:#f0e2c4!important}
+#inspector h2,#inspector h3{color:#ffd873!important}
+#inspector .meta,#inspector .fine{color:#c9ab72!important}
