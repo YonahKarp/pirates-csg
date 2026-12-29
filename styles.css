@@ -329,3 +329,7 @@ button:active:not(:disabled){filter:brightness(.9);transform:translateY(1px)}
 button.primary{color:#ffe9a8;font-weight:bold}
 button.ghost{background:none;color:#f0e2c4}
 .title-actions button{padding:8px 20px}
+.builder-top{overflow:visible!important;position:relative;z-index:50}
+.filters-drop{z-index:60}
+.filters-drop[open] .pool-filters{z-index:70}
+.builder-sheet{overflow:hidden}
