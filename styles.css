@@ -319,3 +319,4 @@ input::placeholder{color:#b89b5e}
   .filters-drop{position:relative!important;top:auto!important;right:auto!important;text-align:left}
   .filters-drop[open]{width:auto;background:none;border:none;box-shadow:none;padding:0}
 }
+#builder-msg{flex:0 0 auto!important}
