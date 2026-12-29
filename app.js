@@ -516,7 +516,9 @@ function loadSavedFleets(){
     if (Array.isArray(saved) && saved.length===2 &&
         saved.every(f=>Array.isArray(f) && f.length &&
           f.every(s=>shipDef(s.defId) && Array.isArray(s.crew)))){
-      fleets = saved; renderBuilder(); return true;
+      fleets = saved;
+      if (fleetPoints(0)>40 || fleetPoints(1)>40) return false; // stale over-points fleet -> presets
+      renderBuilder(); return true;
     }
   }catch(e){}
   return false;
