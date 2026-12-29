@@ -456,8 +456,7 @@ function renderBuilder(){
   }
   [buildPlayer].forEach(p => {
     const col = $("#fleet-0"), pts = fleetPoints(p);
-    col.innerHTML = `<h2><span class="owner-tag p${p}">${PLAYER_NAMES[p]}</span>
-      <span class="pts ${pts>40?"over":""}">${pts} / 40 pts</span></h2>`;
+    col.innerHTML = `<h2><span class="pts ${pts>40?"over":""}">${pts} / 40 pts</span></h2>`;
     fleets[p].forEach((f, fi) => {
       const d = shipDef(f.defId);
       const el = document.createElement("div"); el.className = "fleet-ship";
