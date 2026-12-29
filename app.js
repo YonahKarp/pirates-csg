@@ -32,9 +32,10 @@ const CREATURE_ART = {
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
 function shipArt(d){
-  const specific = "ship-"+d.id+".webp";
-  if (window.ASSET_DATA && window.ASSET_DATA[specific]) return assetSrc(specific);
   if (d.creature) return assetSrc("creature-"+d.creature+".webp");
+  const fac=(d.faction||"pirate").toLowerCase();
+  const file=fac+"-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp";
+  if (window.ASSET_DATA && window.ASSET_DATA[file]) return assetSrc(file);
   return assetSrc("generic-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp");
 }
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
@@ -1094,7 +1095,8 @@ function drawShip(c, ship){
   else { c.fillStyle="#7a5230"; c.beginPath(); c.ellipse(0,0,len/2,wid/2,0,0,7); c.fill(); }
   // masts / sails fore -> aft
   const mastImgs = d.creature ? CREATURE_ART[d.creature].masts
-    : (MAST_IMG[key] || MAST_IMG[Math.min(5,d.masts)]);
+    : (MAST_IMG[key] || MAST_IMG[Math.min(5,d.masts)])
+        .map(f=>(d.faction||"pirate").toLowerCase()+"-"+f);
   for (let i=0;i<d.masts;i++){
     const t = d.masts===1 ? 0.02 : 0.26 - 0.44*(i/(d.masts-1));
     const mx = len*t;
