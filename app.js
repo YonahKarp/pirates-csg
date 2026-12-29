@@ -486,12 +486,7 @@ function renderBuilder(){
     if (!fleets[p].length) col.innerHTML += `<p style="opacity:.65">Add ships from the pool.</p>`;
   });
   $("#builder-msg").textContent = fleetProblem(buildPlayer) || "";
-  const bp=$("#build-pts");
-  if (bp){ const pts=fleetPoints(buildPlayer);
-    bp.textContent=pts+" / 40 pts"; bp.className="pts"+(pts>40?" over":""); }
-  for (const p of [0,1]){ const b=$("#build-p"+p);
-    if (b){ b.className=p===buildPlayer?"primary":"ghost";
-      b.onclick=()=>{ buildPlayer=p; renderBuilder(); }; } }
+
   const nameEl=$("#fleet-name");
   if (nameEl && document.activeElement!==nameEl)
     nameEl.value=fleetNames[buildPlayer]||PLAYER_NAMES[buildPlayer];
@@ -500,7 +495,7 @@ function renderBuilder(){
     fleetNames[buildPlayer]=(nameEl&&nameEl.value.trim())||PLAYER_NAMES[buildPlayer];
     try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets));
          localStorage.setItem("pirates-fleet-names", JSON.stringify(fleetNames)); }catch(e){}
-    $("#builder-msg").textContent="💾 Saved "+fleetNames[buildPlayer]+".";
+    showTitle();
   };
   try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets)); }catch(e){}
 }
@@ -2226,8 +2221,8 @@ document.addEventListener("keydown", e=>{
   if (e.key==="Escape" && G && G.mode==="move" && G.moveCtx && !G.moveCtx.moved) cancelMove();
 });
 $("#btn-new").onclick = resetToBuilder;
-$("#btn-presets").onclick = loadPresets;
-$("#btn-start").onclick = startGame;
+const _bp=$("#btn-presets"); if(_bp) _bp.onclick=loadPresets;
+const _bs=$("#btn-start"); if(_bs) _bs.onclick=startGame;
 window.addEventListener("resize", resize);
 // smoke animation tick (only redraws while a derelict is on the ocean)
 setInterval(()=>{ if (G && G.phase==="play" &&
