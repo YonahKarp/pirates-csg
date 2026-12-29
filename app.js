@@ -493,10 +493,20 @@ function moveSegments(ship){
 /* ---------- rendering ---------- */
 const canvas = $("#ocean"), ctx2d = canvas.getContext("2d");
 function resize(){
-  const r = canvas.parentElement.getBoundingClientRect();
-  canvas.width = r.width * devicePixelRatio; canvas.height = r.height * devicePixelRatio;
+  const wrap = canvas.parentElement;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  // CSS size and bitmap size must stay in lockstep or the ocean stretches
+  canvas.style.width = w+"px"; canvas.style.height = h+"px";
+  canvas.width = Math.round(w*devicePixelRatio);
+  canvas.height = Math.round(h*devicePixelRatio);
   draw();
 }
+if (window.ResizeObserver)
+  new ResizeObserver(()=>resize()).observe(canvas.parentElement);
+window.addEventListener("orientationchange", ()=>setTimeout(resize, 60));
+if (window.visualViewport)
+  window.visualViewport.addEventListener("resize", resize);
 function fitOcean(){
   const r = canvas.parentElement.getBoundingClientRect();
   cam.scale = Math.min(r.width/(WORLD.w+120), r.height/(WORLD.h+120));
@@ -850,12 +860,34 @@ function toggleMute(){
 
 /* ---------- input ---------- */
 let drag = null;
+const pointers = new Map();
+let pinch = null;
 canvas.addEventListener("pointerdown", e=>{
-  drag = { x:e.clientX, y:e.clientY, camX:cam.x, camY:cam.y, moved:false };
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   canvas.setPointerCapture(e.pointerId);
+  if (pointers.size===2){
+    const [a,b] = [...pointers.values()];
+    pinch = { dist: Math.hypot(a.x-b.x, a.y-b.y), scale: cam.scale,
+      midWorld: toWorld((a.x+b.x)/2, (a.y+b.y)/2) };
+    if (drag) drag.moved = true; // pinch is never a click
+  } else if (pointers.size===1){
+    drag = { x:e.clientX, y:e.clientY, camX:cam.x, camY:cam.y, moved:false };
+  }
 });
 let hoverShoot = false;
 canvas.addEventListener("pointermove", e=>{
+  if (pointers.has(e.pointerId))
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pinch && pointers.size>=2){
+    const [a,b] = [...pointers.values()];
+    const dist = Math.hypot(a.x-b.x, a.y-b.y);
+    const midX=(a.x+b.x)/2, midY=(a.y+b.y)/2;
+    cam.scale = clamp(pinch.scale * dist/Math.max(1,pinch.dist), 0.12, 2.2);
+    const now = toWorld(midX, midY);
+    cam.x += pinch.midWorld.x-now.x; cam.y += pinch.midWorld.y-now.y;
+    draw();
+    return;
+  }
   mouseWorld = toWorld(e.clientX, e.clientY);
   // Hovering an enemy ship switches to attack UI (and back when you leave her),
   // as long as the selected ship can shoot and hasn't started sailing.
@@ -886,10 +918,24 @@ canvas.addEventListener("pointermove", e=>{
   }
   draw();
 });
-canvas.addEventListener("pointerup", e=>{
+function pointerEnd(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size<2) pinch = null;
+  if (pointers.size===1){
+    // remaining finger restarts as a fresh pan, not a click
+    const [p] = [...pointers.values()];
+    drag = { x:p.x, y:p.y, camX:cam.x, camY:cam.y, moved:true };
+    return;
+  }
   const wasDrag = drag && drag.moved; drag = null;
   if (wasDrag || !G) return;
   handleClick(toWorld(e.clientX, e.clientY));
+}
+canvas.addEventListener("pointerup", pointerEnd);
+canvas.addEventListener("pointercancel", e=>{
+  pointers.delete(e.pointerId);
+  if (pointers.size<2) pinch = null;
+  if (!pointers.size) drag = null;
 });
 canvas.addEventListener("wheel", e=>{
   e.preventDefault();
