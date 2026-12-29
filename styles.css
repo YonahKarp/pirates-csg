@@ -243,3 +243,28 @@ input,select{background:#241505;color:#f5e3b0;border-color:#6b4a26!important}
   .pool-col{flex:1 1 auto;min-height:0}
   .fleet-col{flex:0 0 auto}
 }
+
+/* wood texture theme v2 */
+body{background:#0a0603}
+.overlay{background:radial-gradient(ellipse at 50% 35%,rgba(60,38,16,.55),rgba(0,0,0,.92) 75%)}
+.sheet{background-image:linear-gradient(rgba(20,12,4,.55),rgba(10,6,2,.78)),var(--wood-tex);
+  background-size:auto,512px;box-shadow:inset 0 0 0 2px #7a5527,inset 0 0 90px rgba(0,0,0,.85),
+  0 24px 70px rgba(0,0,0,.9)}
+.title-sheet{background-image:linear-gradient(rgba(8,5,2,.35),rgba(8,5,2,.75)),var(--wood-tex);
+  background-size:auto,512px;max-width:640px}
+.title-logo{width:100%;max-width:560px;display:block;margin:0 auto;
+  filter:drop-shadow(0 14px 28px rgba(0,0,0,.9))}
+.pool-ship,.fleet-ship{background-image:linear-gradient(rgba(24,14,5,.62),rgba(12,7,2,.8)),var(--wood-tex);
+  background-size:auto,380px;box-shadow:0 8px 20px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,220,150,.22)}
+#side{background-image:linear-gradient(rgba(18,10,3,.7),rgba(8,5,2,.88)),var(--wood-tex);
+  background-size:auto,460px;box-shadow:inset 12px 0 30px rgba(0,0,0,.7)}
+#topbar{background-image:linear-gradient(rgba(10,6,2,.55),rgba(5,3,1,.85)),var(--wood-tex);
+  background-size:auto,512px;box-shadow:0 10px 30px rgba(0,0,0,.8)}
+.fleet-col,.pool-col{background:rgba(0,0,0,.45);box-shadow:inset 0 0 40px rgba(0,0,0,.75)}
+@media (max-width:900px){
+  .builder-sheet{display:flex!important;flex-direction:column!important;height:96dvh!important;overflow:hidden!important}
+  .builder-cols{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important}
+  .pool-col{flex:1 1 auto!important;min-height:0!important;display:flex!important;flex-direction:column!important}
+  #pool{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}
+  .fleet-col{flex:0 0 auto!important;max-height:24dvh!important}
+}

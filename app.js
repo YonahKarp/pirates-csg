@@ -522,6 +522,8 @@ function fleetSummary(){
     `${PLAYER_NAMES[p]}: ${fleets[p].map(f=>shipDef(f.defId).name).join(", ")} (${fleetPoints(p)} pts)`
   ).join("<br>");
 }
+if (window.WOOD_TEX) document.documentElement.style.setProperty("--wood-tex",`url("${window.WOOD_TEX}")`);
+if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
   G=null; setMusic("select");
   $("#builder").classList.add("hidden");
