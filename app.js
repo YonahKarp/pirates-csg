@@ -31,11 +31,30 @@ const CREATURE_ART = {
   shark:   { hull:"2m-shark-hull.png", masts:["2m-shark-mast1.png","2m-shark-mast2.png"] },
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
+function modelArt(d){
+  const ab=(d.ability||"").toLowerCase(), m=d.masts;
+  let name=null;
+  if (d.creature) name={kraken:"squid_kraken",octopus:"octo_kraken",titan:"crab_titan",
+    dragon:"sea_dragon",serpent:"sea-serpent",shark:"shark",scorpion:"scorpion_ship"}[d.creature];
+  else if (/schooner/.test(ab)) name="schooner_"+Math.min(4,Math.max(2,m))+"_mast";
+  else if (/galley/.test(ab)) name="galley_"+Math.min(4,Math.max(1,m))+"_mast";
+  else if (/longship/.test(ab)) name="longship_"+Math.min(3,Math.max(1,m))+"_mast";
+  else if (/junk/.test(ab)) name=m>=8?"junk_10_mast":m>=5?"junk_6_mast":"junk_3_mast";
+  else if (/catamaran/.test(ab)) name=m>=3?"catamaran_3_mast":"catamaran_2_mast";
+  else if (/turtle ship/.test(ab)) name="turtle_ship";
+  else if (/submarine/.test(ab)) name=m>=3?"submarine_3_mast":"submarine_2_mast";
+  else if (/icebreaker/.test(ab)) name="icebreaker_ship";
+  else if (/windcatcher/.test(ab)) name="wind_catcher_ship";
+  else if (/turbine/.test(ab)) name="turbine_ship";
+  else if (/switchblade/.test(ab)) name="switchblade_ship";
+  else if (/flotilla/.test(ab)) name="flotilla";
+  else if (/native canoe/.test(ab)) name="canoes";
+  else name=m===3?"ship_3_mast_large":"ship_"+Math.min(5,Math.max(1,m))+"_mast";
+  const file="model-"+name+".webp";
+  return (window.ASSET_DATA && window.ASSET_DATA[file]) ? assetSrc(file) : null;
+}
 function shipArt(d){
-  const specific = "ship-"+d.id+".webp";
-  if (window.ASSET_DATA && window.ASSET_DATA[specific]) return assetSrc(specific);
-  if (d.creature) return assetSrc("creature-"+d.creature+".webp");
-  return assetSrc("generic-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp");
+  return modelArt(d) || assetSrc("generic-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp");
 }
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
 const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
