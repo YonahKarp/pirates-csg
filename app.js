@@ -927,8 +927,9 @@ function resize(){
   if (!w || !h) return;
   // CSS size and bitmap size must stay in lockstep or the ocean stretches
   canvas.style.width = w+"px"; canvas.style.height = h+"px";
-  canvas.width = Math.round(w*devicePixelRatio);
-  canvas.height = Math.round(h*devicePixelRatio);
+  const DPR=Math.min(devicePixelRatio||1,1.5); canvas._dpr=DPR;
+  canvas.width = Math.round(w*DPR);
+  canvas.height = Math.round(h*DPR);
   draw();
 }
 if (window.ResizeObserver)
@@ -946,16 +947,21 @@ function toWorld(px, py){
   return { x: cam.x + (px-r.left-r.width/2)/cam.scale,
            y: cam.y + (py-r.top-r.height/2)/cam.scale };
 }
+let drawQueued=false;
 function draw(){
+  if (drawQueued) return; drawQueued=true;
+  requestAnimationFrame(()=>{ drawQueued=false; drawNow(); });
+}
+function drawNow(){
   if (!canvas.width) return;
-  const c = ctx2d, W = canvas.width/devicePixelRatio, H = canvas.height/devicePixelRatio;
-  c.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  const DPR=canvas._dpr||1, c = ctx2d, W = canvas.width/DPR, H = canvas.height/DPR;
+  c.setTransform(DPR,0,0,DPR,0,0);
   c.fillStyle = "#0a2a3a"; c.fillRect(0,0,W,H);
   if (window.SEA_TEX){
     if (!draw.seaImg){ draw.seaImg=new Image(); draw.seaImg.src=window.SEA_TEX; }
     const si=draw.seaImg;
     if (si.complete && si.naturalWidth){
-      const pat=c.createPattern(si,"repeat");
+      if (!draw.seaPat) draw.seaPat=c.createPattern(si,"repeat"); const pat=draw.seaPat;
       c.save(); c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
       c.fillStyle=pat; c.fillRect(cam.x-W/cam.scale, cam.y-H/cam.scale, 2*W/cam.scale, 2*H/cam.scale);
       c.restore();
@@ -1087,7 +1093,7 @@ function drawShip(c, ship){
   const spent = G.phase==="play" && ship.owner===G.turn &&
                 ship.actionUsed && !ship.captainShootPending;
   c.save(); c.translate(ship.rx??ship.x, ship.ry??ship.y);
-  if (spent){ c.globalAlpha=0.45; try{ c.filter="grayscale(85%)"; }catch(e){} }
+  if (spent){ c.globalAlpha=0.45; }
   // owner ring + selection
   c.strokeStyle = PLAYER_COLORS[ship.owner]; c.lineWidth = 5;
   c.beginPath(); c.ellipse(0,0,len/2+12,wid/2+14,ship.rh??ship.heading,0,7); c.stroke();
@@ -1123,20 +1129,6 @@ function drawShip(c, ship){
         } else c.drawImage(img, mx-mw/2, -mh/2, mw, mh);
       }
       else { c.fillStyle="#f3ead8"; c.fillRect(mx-4,-wid/2,8,wid); }
-      // billow shading: bright belly, darker edges, clipped to the sail
-      c.save();
-      c.beginPath(); c.ellipse(mx, 0, mw*0.50, mh*0.50, 0, 0, 7); c.clip();
-      const grad = c.createLinearGradient(mx-mw/2, 0, mx+mw/2, 0);
-      grad.addColorStop(0, "rgba(30,20,10,.34)");
-      grad.addColorStop(0.38, "rgba(255,250,235,.20)");
-      grad.addColorStop(0.62, "rgba(255,255,255,.05)");
-      grad.addColorStop(1, "rgba(30,20,10,.40)");
-      c.fillStyle = grad; c.fillRect(mx-mw/2, -mh/2, mw, mh);
-      const vgrad = c.createLinearGradient(0, -mh/2, 0, mh/2);
-      vgrad.addColorStop(0, "rgba(255,255,255,.14)");
-      vgrad.addColorStop(1, "rgba(20,15,5,.22)");
-      c.fillStyle = vgrad; c.fillRect(mx-mw/2, -mh/2, mw, mh);
-      c.restore();
       // yard + mast pole over the sail
       c.strokeStyle="rgba(62,40,20,.85)"; c.lineWidth=4; c.lineCap="round";
       c.beginPath(); c.moveTo(mx, -mh/2+4); c.lineTo(mx, mh/2-4); c.stroke();
@@ -1570,9 +1562,11 @@ function showRadial(plan){
   const sy=r.top+r.height/2+(plan.y-cam.y)*cam.scale;
   const [slen]=SHIP_DIMS[def(shipById(G.moveCtx.shipId)).masts];
   const rad=Math.max(70,slen*cam.scale/2+26);
-  radialEl.style.display="block";
-  radialEl.style.left=(sx-rad)+"px"; radialEl.style.top=(sy-rad)+"px";
-  radialEl.style.width=radialEl.style.height=(rad*2)+"px";
+  const key=[Math.round(sx),Math.round(sy),Math.round(rad)].join(",");
+  if (radialEl._key!==key){ radialEl._key=key;
+    radialEl.style.display="block";
+    radialEl.style.left=(sx-rad)+"px"; radialEl.style.top=(sy-rad)+"px";
+    radialEl.style.width=radialEl.style.height=(rad*2)+"px"; }
 }
 function drawCannonPreview(c, ship, plan){
   const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
