@@ -235,3 +235,11 @@ input,select{background:#241505;color:#f5e3b0;border-color:#6b4a26!important}
   .pool-col{min-height:0}
   #pool{min-height:120px}
 }
+.builder-sheet{height:94dvh;overflow:hidden}
+.builder-cols{min-height:0}
+@media (max-width:900px){
+  .builder-sheet{height:96dvh}
+  .builder-cols{flex:1;min-height:0}
+  .pool-col{flex:1 1 auto;min-height:0}
+  .fleet-col{flex:0 0 auto}
+}
