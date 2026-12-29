@@ -255,6 +255,7 @@ function renderBuilder(){
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
     (!poolFilter.set || d.set===poolFilter.set) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
+      (d.ability||"").toLowerCase().includes(poolFilter.q) ||
       (d.creature && "sea monster creature".includes(poolFilter.q))));
   const shown = matches.slice(0, 60);
   const pc=$("#pool-count");
