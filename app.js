@@ -357,6 +357,8 @@ function crewPicker(p, fi){
   input.addEventListener("input",()=>render(input.value.toLowerCase()));
   input.focus();
 }
+let buildPlayer=0;
+let fleetNames=[null,null];
 function renderBuilder(){
   initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
@@ -394,8 +396,7 @@ function renderBuilder(){
         <span title="Cannons, fore to aft">💥 ${d.cannons.join("-")}</span></div>
       ${d.ability?`<div class="ability">${d.ability}</div>`:""}
       <div class="addrow">
-        <button data-add="0" ${inFleet[0]?"disabled":""}>${inFleet[0]?"✓":"+"} ${PLAYER_NAMES[0]}</button>
-        <button data-add="1" ${inFleet[1]?"disabled":""}>${inFleet[1]?"✓":"+"} ${PLAYER_NAMES[1]}</button></div>`;
+        <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;
     el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
       const p = +b.dataset.add;
       if (fleets[p].some(f=>f.defId===d.id)){ $("#builder-msg").textContent =
@@ -404,8 +405,8 @@ function renderBuilder(){
     });
     pool.appendChild(el);
   }
-  [0,1].forEach(p => {
-    const col = $("#fleet-"+p), pts = fleetPoints(p);
+  [buildPlayer].forEach(p => {
+    const col = $("#fleet-0"), pts = fleetPoints(p);
     col.innerHTML = `<h2><span class="owner-tag p${p}">${PLAYER_NAMES[p]}</span>
       <span class="pts ${pts>40?"over":""}">${pts} / 40 pts</span></h2>`;
     fleets[p].forEach((f, fi) => {
@@ -436,14 +437,32 @@ function renderBuilder(){
         f.crew.push(b.dataset.addcrew); renderBuilder(); });
       col.appendChild(el);
     });
-    if (!fleets[p].length) col.innerHTML += `<p style="opacity:.65">Add ships from the middle column.</p>`;
+    if (!fleets[p].length) col.innerHTML += `<p style="opacity:.65">Add ships from the pool.</p>`;
   });
-  $("#builder-msg").textContent = fleetProblem(0) || fleetProblem(1) || "";
+  $("#builder-msg").textContent = fleetProblem(buildPlayer) || "";
+  const bp=$("#build-pts");
+  if (bp){ const pts=fleetPoints(buildPlayer);
+    bp.textContent=pts+" / 40 pts"; bp.className="pts"+(pts>40?" over":""); }
+  for (const p of [0,1]){ const b=$("#build-p"+p);
+    if (b){ b.className=p===buildPlayer?"primary":"ghost";
+      b.onclick=()=>{ buildPlayer=p; renderBuilder(); }; } }
+  const nameEl=$("#fleet-name");
+  if (nameEl && document.activeElement!==nameEl)
+    nameEl.value=fleetNames[buildPlayer]||PLAYER_NAMES[buildPlayer];
+  const saveBtn=$("#btn-save-fleet");
+  if (saveBtn) saveBtn.onclick=()=>{
+    fleetNames[buildPlayer]=(nameEl&&nameEl.value.trim())||PLAYER_NAMES[buildPlayer];
+    try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets));
+         localStorage.setItem("pirates-fleet-names", JSON.stringify(fleetNames)); }catch(e){}
+    $("#builder-msg").textContent="💾 Saved "+fleetNames[buildPlayer]+".";
+  };
   try{ localStorage.setItem("pirates-fleets", JSON.stringify(fleets)); }catch(e){}
 }
 function loadSavedFleets(){
   try{
     const saved = JSON.parse(localStorage.getItem("pirates-fleets") || "null");
+    const names = JSON.parse(localStorage.getItem("pirates-fleet-names") || "null");
+    if (Array.isArray(names) && names.length===2) fleetNames=names;
     if (Array.isArray(saved) && saved.length===2 &&
         saved.every(f=>Array.isArray(f) && f.length &&
           f.every(s=>shipDef(s.defId) && Array.isArray(s.crew)))){

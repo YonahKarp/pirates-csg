@@ -57,14 +57,24 @@
 <!-- Fleet builder -->
 <div id="builder" class="overlay hidden">
   <div class="sheet builder-sheet">
-    <h1>🏴‍☠️ Pirates CSG</h1>
-    <p class="lede">Two captains, one ocean, 40 points each. Build a fleet, then
-    your opponent chooses your home island — just like the tabletop game.
-    First to bring home <b>16 gold</b> (more than half of 30) wins.</p>
+    <div class="builder-top">
+      <button id="btn-builder-back" class="ghost">← Title</button>
+      <input id="fleet-name" type="text" placeholder="Fleet name">
+      <button id="btn-save-fleet" class="primary">💾 Save</button>
+      <span class="build-switch">
+        <button id="build-p0" class="primary">Captain One</button>
+        <button id="build-p1" class="ghost">Captain Two</button>
+      </span>
+      <span id="build-pts" class="pts"></span>
+      <button id="btn-presets" class="ghost">Presets</button>
+      <button id="btn-mute2" class="ghost" title="Music &amp; sound on/off">🔊 Music</button>
+      <button id="btn-start" class="primary big">Set sail →</button>
+    </div>
+    <div id="builder-msg"></div>
     <div class="builder-cols">
-      <div class="fleet-col" id="fleet-0"></div>
       <div class="pool-col">
         <h2>Ships <span id="pool-count" class="fine"></span></h2>
+        <details class="filters-drop"><summary>🔎 Search &amp; filters</summary>
         <div class="pool-filters">
           <input id="pool-search" type="search" placeholder="Search 1,000+ ships & sea monsters…">
           <select id="pool-faction"><option value="">All factions</option></select>
@@ -87,22 +97,15 @@
             <option value="masts-desc">Masts ↓</option><option value="cargo-desc">Cargo ↓</option>
             <option value="name">Name A–Z</option></select>
         </div>
+        
+        </details>
         <div id="pool"></div>
       </div>
-      <div class="fleet-col" id="fleet-1"></div>
-    </div>
-    <div class="builder-foot">
-      <button id="btn-builder-back" class="ghost">← Title</button>
-      <button id="btn-presets" class="ghost">Load preset fleets</button>
-      <button id="btn-mute2" class="ghost" title="Music & sound on/off">🔊 Music</button>
-      <span id="builder-msg"></span>
-      <button id="btn-start" class="primary big">Set sail →</button>
+      <div class="fleet-col" id="fleet-0"></div>
     </div>
     <p class="fine">Original ship stats &amp; abilities. Crew are open information in
-    hotseat play (face-down on the tabletop). Terrain, forts, sea creatures,
-    events and unique treasure are not in v1 yet.<br>
-    Music: “Drunken Sailor” (traditional) instrumental arrangement made for
-    this game; “Treasure Hunter” by TAD (CC0, via OpenGameArt).</p>
+    hotseat play. Music: “Drunken Sailor” (traditional) instrumental arrangement
+    made for this game; “Treasure Hunter” by TAD (CC0, via OpenGameArt).</p>
   </div>
 </div>
 
