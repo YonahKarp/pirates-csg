@@ -322,7 +322,7 @@ function sternPos(ship){ const [len]=SHIP_DIMS[def(ship).masts];
   return { x: ship.x - Math.cos(ship.heading)*len/2, y: ship.y - Math.sin(ship.heading)*len/2 }; }
 function mastPos(ship, i){
   const [len] = SHIP_DIMS[def(ship).masts], n = def(ship).masts;
-  const t = n===1 ? 0.05 : 0.32 - 0.64*(i/(n-1));   // fore -> aft
+  const t = n===1 ? 0.02 : 0.26 - 0.44*(i/(n-1));   // fore -> aft
   return { x: ship.x + Math.cos(ship.heading)*len*t, y: ship.y + Math.sin(ship.heading)*len*t };
 }
 function log(html){
