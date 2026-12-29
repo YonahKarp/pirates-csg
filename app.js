@@ -1096,7 +1096,7 @@ function drawShip(c, ship){
   const mastImgs = d.creature ? CREATURE_ART[d.creature].masts
     : (MAST_IMG[key] || MAST_IMG[Math.min(5,d.masts)]);
   for (let i=0;i<d.masts;i++){
-    const t = d.masts===1 ? 0.05 : 0.32 - 0.64*(i/(d.masts-1));
+    const t = d.masts===1 ? 0.02 : 0.26 - 0.44*(i/(d.masts-1));
     const mx = len*t;
     if (ship.mastsUp[i]){
       const img = loadImg(mastImgs[i % mastImgs.length]);
