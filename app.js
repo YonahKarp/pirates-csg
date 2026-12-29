@@ -823,11 +823,11 @@ function sfx(name){
   }
 }
 /* Real recordings, streamed:
-   - Ship select: "Drunken Sailor" instrumental loop by surt, CC0,
-     via OpenGameArt.
+   - Ship select: "Netherworld Shanty" by Kevin MacLeod (incompetech.com),
+     CC BY 3.0, via Wikimedia Commons.
    - In game: "Treasure Hunter" by TAD, CC0, via OpenGameArt. */
 const MUSIC_TRACKS = {
-  select: "https://opengameart.org/sites/default/files/drunken%20sailor.wav",
+  select: "https://upload.wikimedia.org/wikipedia/commons/b/be/Netherworld_Shanty_%28ISRC_USUAN1100138%29.mp3",
   game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
 };
 let musicEl = null;
