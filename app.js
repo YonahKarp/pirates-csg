@@ -578,21 +578,19 @@ function startGame(){
       `${PLAYER_NAMES[1]} <span class="dice">${b}</span> — ${PLAYER_NAMES[G.firstPlayer]} goes first.`);
   // Opponent chooses your home island: last player picks first player's home.
   G.chooseFor = G.firstPlayer;
-  hint(G.chooseFor===0 ? "The computer chooses your home island…"
-                       : "Click an island to choose the computer's home island.");
-  if (G.chooseFor===0) setTimeout(()=>aiChooseHome(),900);
+  hint("Click an island to choose your home island.");
+  if (G.chooseFor===1) setTimeout(()=>aiChooseHome(),900);
   updateChrome(); fitOcean(); draw();
 }
 function chooseHome(island){
   if (island.homeOf !== null) return;
   const p = G.chooseFor;
   island.homeOf = p; G.players[p].homeId = island.id;
-  log(`🏝️ ${PLAYER_NAMES[1-p]} chose ${PLAYER_NAMES[p]}'s home island.`);
+  log(`🏝️ ${PLAYER_NAMES[p]} chose their home island.`);
   if (G.players[1-p].homeId === null){
     G.chooseFor = 1-p;
-    hint(G.chooseFor===0 ? "The computer chooses your home island…"
-                         : "Click an island to choose the computer's home island.");
-    if (G.chooseFor===0) setTimeout(()=>aiChooseHome(),900);
+    hint("Click an island to choose your home island.");
+    if (G.chooseFor===1) setTimeout(()=>aiChooseHome(),900);
   } else {
     setupShipsAndTreasure();
   }
