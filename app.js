@@ -1095,7 +1095,7 @@ function drawShip(c, ship){
   }
   c.rotate(ship.rh??ship.heading);
   const hull = loadImg(d.creature ? CREATURE_ART[d.creature].hull
-                                   : (HULL_IMG[key] || HULL_IMG[Math.min(5,d.masts)]));
+                                   : ("deck-"+Math.min(5,d.masts)+".png"));
   if (hull.complete && hull.naturalWidth) c.drawImage(hull,-len/2,-wid/2,len,wid);
   else { c.fillStyle="#7a5230"; c.beginPath(); c.ellipse(0,0,len/2,wid/2,0,0,7); c.fill(); }
   // masts / sails fore -> aft
