@@ -32,6 +32,8 @@ const CREATURE_ART = {
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
 function shipArt(d){
+  if (window.ASSET_DATA && window.ASSET_DATA["model-"+d.id+".webp"])
+    return assetSrc("model-"+d.id+".webp");
   const col=window.SHIP_COLORS && window.SHIP_COLORS[d.id];
   if (col && !d.creature){
     const f="col"+col+"-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp";
@@ -1101,6 +1103,12 @@ function drawShip(c, ship){
     c.beginPath(); c.ellipse(0,0,len/2+24,wid/2+26,ship.rh??ship.heading,0,7); c.stroke(); c.setLineDash([]);
   }
   c.rotate(ship.rh??ship.heading);
+  const sprite = window.ASSET_DATA && window.ASSET_DATA["top-"+d.id+".webp"]
+    ? loadImg("top-"+d.id+".webp") : null;
+  if (sprite && sprite.complete && sprite.naturalWidth){
+    const sw=len*1.55;
+    c.drawImage(sprite,-sw/2,-sw/2,sw,sw);
+  } else {
   const hull = loadImg(d.creature ? CREATURE_ART[d.creature].hull
                                    : ("deck-"+Math.min(5,d.masts)+".png"));
   if (hull.complete && hull.naturalWidth) c.drawImage(hull,-len/2,-wid/2,len,wid);
@@ -1141,6 +1149,7 @@ function drawShip(c, ship){
   }
   const flag = loadImg(FLAG_IMG[d.faction]);
   if (flag.complete && flag.naturalWidth) c.drawImage(flag, -len/2+4, -34, 44, 27);
+  }
   c.restore();
   // label
   c.save(); c.translate(ship.x, ship.y);
