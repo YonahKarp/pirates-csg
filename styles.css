@@ -411,3 +411,5 @@ input{text-align:left!important}
 .die.spinning{animation:die-spin .18s linear infinite}
 @keyframes die-spin{from{transform:rotate(-14deg) scale(1)}50%{transform:rotate(14deg) scale(1.12)}to{transform:rotate(-14deg) scale(1)}}
 .die-label{color:#c9ab72;font-size:13px}
+#btn-end-turn{margin-left:auto;min-height:40px}
+@media (max-width:900px){ #btn-end-turn{min-height:36px;padding:0 10px} }
