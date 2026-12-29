@@ -203,6 +203,7 @@ function startGame(){
   if (prob){ $("#builder-msg").textContent = prob; return; }
   G = newGameState();
   undoStack = [];
+  setMusic("game"); sfx("turn");
   G.islands = placeIslands();
   // first player roll-off (reroll ties)
   let a,b; do { a=d6(); b=d6(); } while (a===b);
@@ -256,6 +257,7 @@ function setupShipsAndTreasure(){
   });
   G.phase = "play";
   log(`⚓ Fleets are docked at their home islands. 4 face-down coins on each wild island (30 gold total).`);
+  sfx("turn");
   log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn.`);
   hint(`${PLAYER_NAMES[G.turn]}: click one of your ships, then give it an action. Each ship gets one action per turn.`);
   updateChrome(); draw();
@@ -366,6 +368,7 @@ function pushUndo(){
 }
 function undo(){
   const snap = undoStack.pop();
+  if (snap) sfx("undo");
   if (!snap) return;
   G = snap.g; G.mode=null; G.moveCtx=null;
   $("#log").innerHTML = snap.log;
@@ -463,7 +466,7 @@ function renderInspector(){
   on("#act-shoot", ()=>startShoot(ship));
   on("#act-explore", ()=>exploreIsland(ship, docked));
   on("#act-repair", ()=>repairShip(ship));
-  on("#act-ghost", ()=>{ ship.ghost=!ship.ghost;
+  on("#act-ghost", ()=>{ ship.ghost=!ship.ghost; sfx("ghost");
     log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
     updateChrome(); draw(); });
   on("#act-done-move", ()=>finishMove());
@@ -660,8 +663,32 @@ function drawShip(c, ship){
     if (ship.mastsUp[i]){
       const img = loadImg(mastImgs[i]);
       const mw = wid*0.95, mh = wid*1.55;
+      // drop shadow so the sail lifts off the hull instead of reading flat
+      c.fillStyle="rgba(4,20,30,.30)";
+      c.beginPath(); c.ellipse(mx+9, 12, mw*0.52, mh*0.50, 0, 0, 7); c.fill();
       if (img.complete && img.naturalWidth) c.drawImage(img, mx-mw/2, -mh/2, mw, mh);
       else { c.fillStyle="#f3ead8"; c.fillRect(mx-4,-wid/2,8,wid); }
+      // billow shading: bright belly, darker edges, clipped to the sail
+      c.save();
+      c.beginPath(); c.ellipse(mx, 0, mw*0.50, mh*0.50, 0, 0, 7); c.clip();
+      const grad = c.createLinearGradient(mx-mw/2, 0, mx+mw/2, 0);
+      grad.addColorStop(0, "rgba(30,20,10,.34)");
+      grad.addColorStop(0.38, "rgba(255,250,235,.20)");
+      grad.addColorStop(0.62, "rgba(255,255,255,.05)");
+      grad.addColorStop(1, "rgba(30,20,10,.40)");
+      c.fillStyle = grad; c.fillRect(mx-mw/2, -mh/2, mw, mh);
+      const vgrad = c.createLinearGradient(0, -mh/2, 0, mh/2);
+      vgrad.addColorStop(0, "rgba(255,255,255,.14)");
+      vgrad.addColorStop(1, "rgba(20,15,5,.22)");
+      c.fillStyle = vgrad; c.fillRect(mx-mw/2, -mh/2, mw, mh);
+      c.restore();
+      // yard + mast pole over the sail
+      c.strokeStyle="rgba(62,40,20,.85)"; c.lineWidth=4; c.lineCap="round";
+      c.beginPath(); c.moveTo(mx, -mh/2+4); c.lineTo(mx, mh/2-4); c.stroke();
+      c.strokeStyle="rgba(255,244,214,.5)"; c.lineWidth=1.6;
+      c.beginPath(); c.moveTo(mx-2.5, -mh/2+8); c.lineTo(mx-2.5, mh/2-8); c.stroke();
+      c.fillStyle="#4a3018";
+      c.beginPath(); c.arc(mx, 0, 5, 0, 7); c.fill();
     } else {
       c.strokeStyle="#3a2a18"; c.lineWidth=6;
       c.beginPath(); c.moveTo(mx,-wid*0.32); c.lineTo(mx+16,wid*0.30); c.stroke();
@@ -681,6 +708,134 @@ function drawShip(c, ship){
   c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
   c.fillStyle="#fff"; c.fillText(label, 0, wid/2+39);
   c.restore();
+}
+
+/* ---------- audio: synthesized music + sfx (no audio files) ---------- */
+let AC=null, masterGain=null, musicGain=null, sfxGain=null;
+let muted = localStorage.getItem("pirates-muted")==="1";
+let musicMode = "select", musicTimer=null, musicStep=0, nextStepTime=0;
+const mf = m => 440*Math.pow(2,(m-69)/12);
+function initAudio(){
+  if (AC){ if (AC.state==="suspended") AC.resume(); return; }
+  try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+  masterGain = AC.createGain(); masterGain.gain.value = muted?0:1;
+  masterGain.connect(AC.destination);
+  musicGain = AC.createGain(); musicGain.gain.value=0.16; musicGain.connect(masterGain);
+  sfxGain = AC.createGain(); sfxGain.gain.value=0.5; sfxGain.connect(masterGain);
+  startMusic();
+}
+document.addEventListener("pointerdown", initAudio);
+document.addEventListener("keydown", initAudio);
+function tone(freq, t, dur, {type="triangle", vol=0.5, dest=null, slide=null, attack=0.01}={}){
+  if (!AC) return;
+  const o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20,slide), t+dur);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(vol, t+attack);
+  g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  o.connect(g); g.connect(dest||sfxGain);
+  o.start(t); o.stop(t+dur+0.05);
+}
+function noise(t, dur, {vol=0.4, freq=800, q=0.7, type="bandpass", slide=null}={}){
+  if (!AC) return;
+  const len=Math.max(1,AC.sampleRate*dur), buf=AC.createBuffer(1,len,AC.sampleRate);
+  const d=buf.getChannelData(0);
+  for (let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  const src=AC.createBufferSource(); src.buffer=buf;
+  const f=AC.createBiquadFilter(); f.type=type; f.frequency.setValueAtTime(freq,t); f.Q.value=q;
+  if (slide) f.frequency.exponentialRampToValueAtTime(slide,t+dur);
+  const g=AC.createGain();
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  src.connect(f); f.connect(g); g.connect(sfxGain);
+  src.start(t); src.stop(t+dur+0.05);
+}
+function sfx(name){
+  if (!AC || muted) return;
+  const t=AC.currentTime+0.01;
+  switch(name){
+    case "select": tone(660,t,0.09,{vol:0.18}); break;
+    case "sail": noise(t,0.55,{vol:0.20,freq:500,slide:1400}); break;
+    case "dock": tone(140,t,0.22,{type:"sine",vol:0.55,slide:70});
+      tone(1175,t+0.05,0.35,{vol:0.14}); tone(1568,t+0.05,0.3,{vol:0.08}); break;
+    case "cannon": noise(t,0.5,{vol:0.85,freq:160,type:"lowpass"});
+      tone(70,t,0.45,{type:"sine",vol:0.8,slide:34}); break;
+    case "hit": noise(t,0.3,{vol:0.6,freq:900,slide:200});
+      tone(220,t,0.25,{type:"square",vol:0.16,slide:90}); break;
+    case "miss": noise(t,0.45,{vol:0.3,freq:1600,slide:500}); break;
+    case "coin": [1319,1568,2093].forEach((f,i)=>tone(f,t+i*0.07,0.22,{vol:0.2})); break;
+    case "loot": [880,1109,1319,1760].forEach((f,i)=>tone(f,t+i*0.09,0.3,{vol:0.2})); break;
+    case "repair": [0,0.16,0.32].forEach(o=>{ noise(t+o,0.07,{vol:0.4,freq:2400});
+      tone(340,t+o,0.08,{type:"square",vol:0.12}); }); break;
+    case "ram": noise(t,0.6,{vol:0.8,freq:300,type:"lowpass"});
+      tone(90,t,0.5,{type:"sine",vol:0.7,slide:45});
+      noise(t+0.08,0.35,{vol:0.4,freq:1200,slide:300}); break;
+    case "board": [2093,2637,2093].forEach((f,i)=>tone(f,t+i*0.11,0.16,{type:"square",vol:0.07})); break;
+    case "sink": tone(520,t,1.1,{vol:0.28,slide:90});
+      noise(t,1.0,{vol:0.22,freq:900,slide:180}); break;
+    case "turn": tone(988,t,0.3,{vol:0.18}); tone(1319,t+0.12,0.35,{vol:0.18}); break;
+    case "undo": tone(880,t,0.16,{vol:0.16,slide:440}); break;
+    case "error": tone(196,t,0.18,{type:"square",vol:0.12}); break;
+    case "win": [523,659,784,1047,784,1047].forEach((f,i)=>
+      tone(f,t+i*0.16,0.42,{type:"sawtooth",vol:0.12})); break;
+    case "ghost": tone(740,t,0.7,{type:"sine",vol:0.2,slide:1180}); break;
+  }
+}
+/* Two loops: a slow 3/4 shanty for ship select, a 6/8 jig in game.
+   Melodies are original, in A minor / D minor. 0 = rest. */
+const SONGS = {
+  select: { stepDur: 0.42, // quarter notes, waltz
+    melody: [69,0,72, 76,0,72, 74,0,71, 72,0,0, 69,0,72, 76,0,79, 76,0,74, 72,0,0,
+             69,0,72, 76,0,72, 74,0,71, 72,0,0, 65,0,69, 71,0,68, 69,0,0, 0,0,0],
+    chords: [[57,60,64],[53,57,60],[55,59,62],[57,60,64],
+             [57,60,64],[53,57,60],[52,56,59],[57,60,64]] },
+  game: { stepDur: 0.21, // eighth notes, jig
+    melody: [74,77,81, 79,77,74, 72,74,77, 76,74,72, 74,77,81, 84,81,79,
+             77,76,74, 73,0,73, 74,77,81, 79,77,74, 72,74,77, 76,74,72,
+             69,72,76, 74,72,69, 70,73,76, 74,0,0],
+    chords: [[50,57,62],[50,57,62],[53,57,60],[52,55,59],
+             [50,57,62],[50,57,62],[45,52,57],[50,57,62]] },
+};
+function scheduleStep(mode, step, t){
+  const song = SONGS[mode];
+  const note = song.melody[step % song.melody.length];
+  if (note) tone(mf(note), t, song.stepDur*1.9,
+    {type: mode==="game"?"sawtooth":"triangle", vol: mode==="game"?0.10:0.20, dest:musicGain});
+  const barLen = mode==="game" ? 6 : 3;
+  const bar = Math.floor(step/barLen) % song.chords.length;
+  const chord = song.chords[bar];
+  if (step % barLen === 0)
+    tone(mf(chord[0]-12), t, song.stepDur*barLen*0.95,
+      {type:"sine", vol:0.34, dest:musicGain});
+  if (mode==="select" && step % 3 !== 0)
+    chord.forEach(m=>tone(mf(m), t, song.stepDur*0.9,
+      {type:"triangle", vol:0.07, dest:musicGain}));
+  if (mode==="game"){
+    if (step % 3 === 0) noise(t,0.08,{vol:0.05,freq:180,type:"lowpass"});
+    else if (step % 3 === 2){ /* soft offbeat tick via sfxGain is too loud; skip */ }
+    if (step % 6 === 3) chord.forEach(m=>tone(mf(m), t, song.stepDur*2.4,
+      {type:"triangle", vol:0.06, dest:musicGain}));
+  }
+}
+function startMusic(){
+  if (!AC || musicTimer) return;
+  musicStep=0; nextStepTime=AC.currentTime+0.08;
+  musicTimer=setInterval(()=>{
+    if (!AC) return;
+    const song=SONGS[musicMode];
+    while (nextStepTime < AC.currentTime+0.35){
+      scheduleStep(musicMode, musicStep, nextStepTime);
+      nextStepTime += song.stepDur; musicStep++;
+    }
+  }, 110);
+}
+function setMusic(mode){
+  if (musicMode===mode) return;
+  musicMode=mode; musicStep=0;
+  if (AC) nextStepTime=Math.max(nextStepTime, AC.currentTime+0.05);
+}
+function updateMuteBtn(){
+  const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
 }
 
 /* ---------- input ---------- */
@@ -765,6 +920,7 @@ function lootIsland(isle){
   return true;
 }
 function selectShip(ship){
+  sfx("select");
   G.selectedId = ship.uid;
   // Pressing a ship that can move immediately enables the move UI.
   if (canMoveShip(ship)) startMove(ship);
@@ -900,6 +1056,7 @@ function sailSegment(p){
     }
   }
   if (travelled<=0){
+    sfx("error");
     hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction.`);
     draw(); return;
   }
@@ -910,6 +1067,7 @@ function sailSegment(p){
     towFollow(ship);
   }
   ctx.idx++;
+  sfx("sail");
   if (hit){
     log(`⛵ ${def(ship).name} ${hit.type==="island"?"touches an island":hit.type==="ship"?"touches "+def(hit.ship).name:"reaches the edge of the ocean"} and stops.`);
     ctx.idx = ctx.segments.length;   // contact ends the move
@@ -954,6 +1112,7 @@ async function finishMove(){
   }
   ship.dockedId = docked ? docked.id : null;
   if (docked){
+    sfx("dock");
     log(`⚓ ${def(ship).name} docks at ${docked.homeOf===ship.owner?"her home island":"a wild island"}.`);
     if (ship.towingId){ const t=shipById(ship.towingId); if(t) t.dockedId=docked.id; }
     if (docked.homeOf===ship.owner) unloadTreasure(ship);
@@ -1000,6 +1159,7 @@ function unloadTreasure(ship){
   if (!ship.treasure.length) return;
   const total = ship.treasure.reduce((a,b)=>a+b,0);
   G.players[ship.owner].gold += total;
+  sfx("coin");
   log(`🪙 ${def(ship).name} unloads ${ship.treasure.length} coin(s) worth <b>${total} gold</b> at home. ` +
       `${PLAYER_NAMES[ship.owner]} now has ${G.players[ship.owner].gold} gold.`);
   ship.treasure = [];
@@ -1009,6 +1169,7 @@ function repairShip(ship){
   if (i<0) return;
   pushUndo();
   ship.mastsUp[i]=true; ship.actionUsed=true;
+  sfx("repair");
   log(`🔨 ${def(ship).name} repairs mast ${i+1} (${def(ship).cannons[i]}).`);
   updateChrome(); draw();
 }
@@ -1044,6 +1205,7 @@ async function exploreIsland(ship, isle, free=false){
   });
   const taken=[...picked].sort((a,b)=>b-a).map(i=>isle.coins.splice(i,1)[0]);
   ship.treasure.push(...taken);
+  if (taken.length) sfx("loot");
   log(`🧭 ${def(ship).name} explores and loads ${taken.length} coin(s). ${isle.coins.length} coin(s) remain on the island.`);
   updateChrome(); draw();
 }
@@ -1114,12 +1276,14 @@ async function resolveShoot(ship, target){
       [{label:"Hold fire",value:false},{label:"Shoot again",value:true,primary:true}]);
     if (yes){ ship.cannoneerUsed=true; if (rollShot(best)) hits++; }
   }
+  sfx("cannon");
   log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
   await applyHits(ship, target, hits);
   hint(""); updateChrome(); draw();
 }
 async function applyHits(ship, target, hits){
-  if (hits<=0){ log(`🌊 No hits on ${def(target).name}.`); return; }
+  if (hits>0) setTimeout(()=>sfx("hit"),260);
+  if (hits<=0){ sfx("miss"); log(`🌊 No hits on ${def(target).name}.`); return; }
   if (hasTag(target,"ignoreFirstHitFull") && mastsUp(target)===def(target).masts &&
       !target.ignoreHitUsed){
     target.ignoreHitUsed=true; hits--;
@@ -1170,7 +1334,8 @@ async function sinkShip(ship, target){
     target.sunk=true; target.dockedId=null;
     if (target.towedById){ const t=shipById(target.towedById); if(t) t.towingId=null; }
     if (target.towingId){ const t=shipById(target.towingId); if(t) t.towedById=null; }
-    log(`☠️ ${def(target).name} sinks with all hands!`);
+    sfx("sink");
+  log(`☠️ ${def(target).name} sinks with all hands!`);
     if (gold>0){
       // 2-player: split sunk gold, odd coin to the sinker, straight home
       const sinkerShare = Math.ceil(gold/2), ownerShare = gold-sinkerShare;
@@ -1185,6 +1350,7 @@ async function sinkShip(ship, target){
 /* ---------- ram & boarding ---------- */
 async function resolveRam(ship, victim){
   const r=d6(), masts=mastsUp(victim);
+  sfx("ram");
   log(`💢 ${def(ship).name} rams ${def(victim).name}! Ram roll 🎲<span class="dice">${r}</span> vs ${masts} mast(s) remaining.`);
   if (r>masts && masts>0){
     const standing=victim.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
@@ -1213,6 +1379,7 @@ async function resolveRam(ship, victim){
     boarder=otherShip;
   if (!boarder) return;
   const a=ship, b=victim;
+  sfx("board");
   const ra=d6()+mastsUp(a), rb=d6()+mastsUp(b);
   log(`⚔️ Boarding! ${def(a).name} rolls ${ra} (d6+${mastsUp(a)} masts), ${def(b).name} rolls ${rb} (d6+${mastsUp(b)} masts).`);
   if (ra===rb){ log(`⚔️ Boarding is a draw — nothing happens.`); return; }
@@ -1267,6 +1434,7 @@ function checkWin(){
 }
 function endGame(winner, why){
   G.over=true; G.winner=winner; G.mode=null;
+  sfx("win");
   log(`🏆 ${why} <b>${PLAYER_NAMES[winner]} wins!</b>`);
   hint(`🏆 ${PLAYER_NAMES[winner]} wins! Start a new game to play again.`);
   updateChrome(); draw();
@@ -1295,7 +1463,8 @@ function endTurn(){
   updateChrome(); draw();
 }
 function resetToBuilder(){
-  G=null; $("#builder").classList.remove("hidden");
+  G=null; setMusic("select");
+  $("#builder").classList.remove("hidden");
   $("#log").innerHTML=""; hint(""); renderBuilder(); updateChrome(); draw();
 }
 /* ---------- rules / init ---------- */
@@ -1333,6 +1502,12 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   [{label:"Back to the ocean",value:true,primary:true}]);
 $("#btn-end-turn").onclick = endTurn;
 $("#btn-undo").onclick = undo;
+$("#btn-mute").onclick = ()=>{
+  muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
+  if (masterGain) masterGain.gain.value = muted?0:1;
+  updateMuteBtn();
+};
+updateMuteBtn();
 document.addEventListener("keydown", e=>{
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); undo(); }
   if (e.key==="Escape" && G && G.mode==="move" && G.moveCtx && !G.moveCtx.moved) cancelMove();
