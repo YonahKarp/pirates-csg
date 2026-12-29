@@ -268,3 +268,6 @@ body{background:#0a0603}
   #pool{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}
   .fleet-col{flex:0 0 auto!important;max-height:24dvh!important}
 }
+.builder-cols{align-items:stretch!important}
+.pool-col,.fleet-col{min-height:0!important;height:100%}
+#pool{overflow-y:auto!important;min-height:0!important}
