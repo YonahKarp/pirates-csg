@@ -1043,32 +1043,28 @@ function draw(){
       c.fillText(label, s.x, s.y-r-68);
     }
   }
-  // move preview
+  // move preview — uses the exact same sailPlan as the actual move,
+  // so the ghost hull is where she will really end up
   if (G.mode==="move" && G.moveCtx && mouseWorld){
     const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
     if (ship && seg){
       const bow = bowPos(ship);
-      let dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
-      const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
-      const aim=clampHeading(ship, Math.atan2(dy,dx));
-      dx=Math.cos(aim)*step; dy=Math.sin(aim)*step;
-      // allowed turning arc (~160° either way, bar may not pass under hull)
       c.fillStyle="rgba(255,233,168,.10)";
       c.beginPath(); c.moveTo(bow.x,bow.y);
       c.arc(bow.x,bow.y,SEG_LEN[seg],ship.heading-maxTurn(ship),ship.heading+maxTurn(ship));
       c.closePath(); c.fill();
-      c.strokeStyle="#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
-      c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(bow.x+dx,bow.y+dy); c.stroke(); c.setLineDash([]);
-      c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(bow.x+dx,bow.y+dy,9,0,7); c.fill();
-      // ghost hull at the end of the segment, red if it would overlap
-      const [slen,swid]=SHIP_DIMS[def(ship).masts];
-      const heading=Math.atan2(dy,dx);
-      const gx=bow.x+dx-Math.cos(heading)*slen/2, gy=bow.y+dy-Math.sin(heading)*slen/2;
-      const blocked = !ship.ghost && poseCollides(ship,gx,gy,heading);
-      c.strokeStyle = blocked ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
-      c.beginPath(); c.ellipse(gx,gy,slen/2,swid/2,heading,0,7); c.stroke();
-      c.font="bold 26px Georgia"; c.textAlign="center";
-      c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
+      const plan=sailPlan(ship,seg,mouseWorld);
+      if (plan){
+        const dx=plan.nb.x-bow.x, dy=plan.nb.y-bow.y;
+        c.strokeStyle = plan.hit ? "#ffb27a" : "#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
+        c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(plan.nb.x,plan.nb.y); c.stroke(); c.setLineDash([]);
+        c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(plan.nb.x,plan.nb.y,9,0,7); c.fill();
+        const [slen,swid]=SHIP_DIMS[def(ship).masts];
+        c.strokeStyle = plan.travelled<=0 ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
+        c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
+        c.font="bold 26px Georgia"; c.textAlign="center";
+        c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
+      }
     }
   }
   // ships (towed first)
@@ -1540,18 +1536,13 @@ function startMoveChips(){ /* rebind after re-render */
         updateChrome(); startMoveChips(); draw(); } };
   });
 }
-function sailSegment(p){
-  const ctx = G.moveCtx, ship = shipById(ctx.shipId);
-  const seg = ctx.segments[ctx.idx]; if (!seg) return;
+
+function sailPlan(ship, seg, p){
   const bow = bowPos(ship);
   let dx=p.x-bow.x, dy=p.y-bow.y;
-  const d=Math.hypot(dx,dy); if (d<8) return;
+  const d=Math.hypot(dx,dy); if (d<8) return null;
   const step=Math.min(d, SEG_LEN[seg]);
   const [len]=SHIP_DIMS[def(ship).masts];
-  // Tabletop movement is pick-up-and-place along the bar: the bow may not
-  // pass through an island/ship, the final pose may not overlap one, and
-  // contact stops the move. (Intermediate hull sweep is not checked, so a
-  // docked ship can sail away from her island.)
   function attempt(heading){
     if (Math.abs(angDiff(heading, ship.heading)) > maxTurn(ship)+1e-9)
       return {travelled:0, hit:{type:"turn"}};
@@ -1585,14 +1576,22 @@ function sailSegment(p){
   let heading=Math.atan2(dy,dx);
   let {travelled, hit} = attempt(heading);
   if (travelled<=0){
-    // Forgiving steering: find the nearest heading that actually sails,
-    // so a click roughly away from an island always gets her moving.
     for (const deg of [15,-15,30,-30,45,-45,60,-60,80,-80,100,-100,130,-130,160,-160,180]){
       const h = heading + deg*Math.PI/180;
       const r = attempt(h);
       if (r.travelled>0){ heading=h; travelled=r.travelled; hit=r.hit; break; }
     }
   }
+  const nb={x:bow.x+Math.cos(heading)*travelled, y:bow.y+Math.sin(heading)*travelled};
+  return {bow, heading, travelled, hit, step,
+          x:nb.x-Math.cos(heading)*len/2, y:nb.y-Math.sin(heading)*len/2, nb};
+}
+function sailSegment(p){
+  const ctx = G.moveCtx, ship = shipById(ctx.shipId);
+  const seg = ctx.segments[ctx.idx]; if (!seg) return;
+  ship.rx=ship.ry=ship.rh=null; // animation is purely aesthetic; snap to true pose
+  const plan=sailPlan(ship,seg,p); if (!plan) return;
+  const {heading, travelled, hit} = plan;
   if (travelled<=0){
     sfx("error");
     hint(`She can't sail that way — her hull would overlap ${hit&&hit.type==="ship"?def(hit.ship).name:"an island"}. Click a different direction.`);
@@ -1602,8 +1601,8 @@ function sailSegment(p){
     const from={x:ship.x,y:ship.y,heading:ship.heading};
     const towedFrom = ship.towingId ? (()=>{const t=shipById(ship.towingId);
       return t?{ship:t,x:t.x,y:t.y,heading:t.heading}:null;})() : null;
-    const nb={x:bow.x+Math.cos(heading)*travelled, y:bow.y+Math.sin(heading)*travelled};
-    ship.x=nb.x-Math.cos(heading)*len/2; ship.y=nb.y-Math.sin(heading)*len/2;
+    const nb=plan.nb;
+    ship.x=plan.x; ship.y=plan.y;
     ship.heading=heading; ctx.moved=true;
     towFollow(ship);
     animateShip(ship, from, 500);
@@ -1619,11 +1618,13 @@ function sailSegment(p){
   else { updateChrome(); startMoveChips(); draw(); }
 }
 function animateShip(ship, from, ms){
+  const token=(ship.animToken=(ship.animToken||0)+1);
   const to={x:ship.x,y:ship.y,heading:ship.heading};
   const dh=angDiff(to.heading, from.heading);
   const t0=performance.now();
   ship.rx=from.x; ship.ry=from.y; ship.rh=from.heading;
   (function frame(now){
+    if (ship.animToken!==token) return; // superseded; purely aesthetic
     const k=Math.min(1,(now-t0)/ms);
     const e=1-Math.pow(1-k,3);
     ship.rx=from.x+(to.x-from.x)*e;
