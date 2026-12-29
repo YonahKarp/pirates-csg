@@ -419,3 +419,4 @@ input{text-align:left!important}
 .stat-chips>span{flex:0 0 auto}
 .ship-art img{background:#fff;border-radius:6px}
 .ship-art img{background:transparent!important;border-radius:0}
+.fleet-thumb{background-image:var(--sea-tex)!important;background-size:cover!important}
