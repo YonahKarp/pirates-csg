@@ -418,3 +418,4 @@ input{text-align:left!important}
 .stat-chips{display:flex!important;flex-wrap:wrap;gap:6px;width:100%}
 .stat-chips>span{flex:0 0 auto}
 .ship-art img{background:#fff;border-radius:6px}
+.ship-art img{background:transparent!important;border-radius:0}
