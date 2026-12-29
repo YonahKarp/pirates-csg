@@ -544,7 +544,7 @@ function loadPresets(){
       {defId:"sm021", crew:["explorer"]},
       {defId:"sm004", crew:["helmsman"]} ],
     [ {defId:"sm041", crew:["captain"]},
-      {defId:"sm069", crew:["helmsman"]} ],
+      {defId:"sm071", crew:["helmsman"]} ],
   ];
   renderBuilder();
 }
