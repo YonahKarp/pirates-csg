@@ -700,7 +700,9 @@ canvas.addEventListener("pointermove", e=>{
     const enemy = over && over.owner!==G.turn ? over : null;
     if (enemy && s && canShootShip(s) &&
         !(G.mode==="move" && G.moveCtx && G.moveCtx.moved)){
-      if (G.mode!=="shoot"){ G.mode="shoot"; hoverShoot=true; updateChrome(); }
+      if (G.mode!=="shoot"){ G.mode="shoot"; hoverShoot=true;
+        hint(`${def(s).name}: click ${def(enemy).name} to fire. Move the mouse away to go back to sailing.`);
+        updateChrome(); }
       canvas.style.cursor="crosshair";
     } else if (hoverShoot && G.mode==="shoot" && !enemy){
       hoverShoot=false;
@@ -757,6 +759,8 @@ function lootIsland(isle){
   if (canExploreShip(ship)){ exploreIsland(ship, isle); return true; }
   if (isle.homeOf===null && !ship.actionUsed)
     hint(`${def(ship).name} is docked here — she can explore (loot) this island at the start of your next turn, or immediately with an Explorer.`);
+  else if (isle.homeOf===ship.owner)
+    hint(`${def(ship).name} is docked at home — safe from shooting, treasure unloads automatically, and she can repair a mast here.`);
   updateChrome(); draw();
   return true;
 }
