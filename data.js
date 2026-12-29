@@ -14,34 +14,7 @@ const FACTIONS = {
   Mercenary:{ color: "#4a4230", sail: "#e6ddc4", accent: "#8a7a3b", flag: "⚔" },
 };
 
-const STARTER_SHIPS = [
-  { id:"banshees-cry", name:"Banshee's Cry", set:"RV013", faction:"Pirate", pts:3, masts:1, cargo:4, move:["L","L"], cannons:["5S"],
-    ability:"This ship cannot shoot when she carries treasure.", tags:["noShootWithTreasure"] },
-  { id:"darkhawk-ii", name:"Darkhawk II", set:"SMU011", faction:"Pirate", pts:10, masts:4, cargo:8, move:["L"], cannons:["2S","3L","3L","2S"],
-    ability:"This ship's base move becomes S when she is at her cargo limit.", tags:["slowAtCargoLimit"] },
-  { id:"adventure", name:"Adventure", set:"CC011", faction:"Pirate", pts:9, masts:3, cargo:5, move:["L"], cannons:["3S","3L","3S"],
-    ability:"", tags:[] },
-  { id:"flying-dutchman", name:"Flying Dutchman", set:"CA001", faction:"Pirate", pts:20, masts:5, cargo:5, move:["L"], cannons:["3S","3S","3S","3S","3S"],
-    ability:"Eternal. Ghost Ship. If this ship wins a boarding party, she may eliminate all crew on the other ship instead of the normal result.", tags:["eternal","ghost","boardingKillAll"] },
-  { id:"hms-endeavour", name:"HMS Endeavour", set:"CA003", faction:"England", pts:21, masts:5, cargo:4, move:["L"], cannons:["2L","2L","2L","2L","2L"],
-    ability:"This ship eliminates two masts with one hit.", tags:["doubleMastHit"] },
-  { id:"el-acorazado", name:"El Acorazado", set:"SM", faction:"Spain", pts:21, masts:5, cargo:5, move:["S"], cannons:["2S","3L","3L","3L","2S"],
-    ability:"Two hits from the same shoot action are required to eliminate one of this ship's masts.", tags:["twoHitsPerMast"] },
-  { id:"santa-catalina", name:"Santa Catalina", set:"FS048", faction:"Spain", pts:9, masts:3, cargo:2, move:["S","S"], cannons:["3L","3L","3L"],
-    ability:"When this ship hits, you choose which mast is eliminated.", tags:["chooseMast"] },
-  { id:"le-soleil-royal", name:"Le Soleil Royal", set:"RV048", faction:"France", pts:13, masts:5, cargo:5, move:["L"], cannons:["2S","3L","3L","3L","2S"],
-    ability:"Once per turn, when this ship hits, also eliminate one crew from that ship.", tags:["crewKillOnHit"] },
-  { id:"le-courageux", name:"Le Courageux", set:"RV051", faction:"France", pts:10, masts:2, cargo:4, move:["S","L"], cannons:["2S","3L"],
-    ability:"This ship ignores the first hit she takes each turn while she has all her masts.", tags:["ignoreFirstHitFull"] },
-  { id:"le-triton", name:"Le Triton", set:"CC075", faction:"France", pts:10, masts:3, cargo:5, move:["S","L"], cannons:["3S","3L","4S"],
-    ability:"Schooner. This ship cannot be pinned.", tags:["schooner","cannotBePinned"] },
-  { id:"constitution", name:"Constitution", set:"RV068", faction:"America", pts:22, masts:5, cargo:4, move:["L"], cannons:["3L","3L","3L","3L","3L"],
-    ability:"Two hits from the same shoot action are required to eliminate one of this ship's masts.", tags:["twoHitsPerMast"] },
-  { id:"bonhomme-richard", name:"Bonhomme Richard", set:"RV067", faction:"America", pts:15, masts:5, cargo:5, move:["S","S"], cannons:["3S","2L","2L","2L","3S"],
-    ability:"This ship gets +1 to her cannon rolls against English ships.", tags:["plusOneVsEngland"] },
-  { id:"sea-hag", name:"Sea Hag", set:"RF031", faction:"Cursed", pts:15, masts:4, cargo:3, move:["L"], cannons:["3S","3S","3S","3S"],
-    ability:"Schooner. If this ship ends her turn in a fog bank, next turn she may move out of any other fog bank. (No fog banks in v1.)", tags:["schooner"] },
-];
+const STARTER_SHIPS = [];
 
 const SHIPS = STARTER_SHIPS.concat(typeof LIBRARY_SHIPS!=="undefined"?LIBRARY_SHIPS:[]);
 

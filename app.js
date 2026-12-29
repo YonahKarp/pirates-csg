@@ -433,9 +433,9 @@ function renderBuilder(){
       "name":(x,y)=>x.name.localeCompare(y.name) }[poolFilter.sort];
     if (by) matches=[...matches].sort(by);
   }
-  const shown = matches.slice(0, 60);
+  const shown = matches.slice(0, 200);
   const pc=$("#pool-count");
-  if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>60?", showing 60 — search to narrow":""})`;
+  if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>200?", showing 200 — search to narrow":""})`;
   for (const d of shown){
     const el = document.createElement("div"); el.className = "pool-ship";
     el.style.setProperty("--faction", FACTIONS[d.faction].accent);
@@ -539,12 +539,11 @@ function showTitle(){
 }
 function loadPresets(){
   fleets = [
-    [ {defId:"flying-dutchman", crew:["captain"]},
-      {defId:"banshees-cry", crew:["explorer","helmsman"]},
-      {defId:"adventure", crew:["helmsman"]} ],
-    [ {defId:"le-soleil-royal", crew:["captain"]},
-      {defId:"le-triton", crew:["explorer"]},
-      {defId:"santa-catalina", crew:["helmsman"]} ],
+    [ {defId:"sm003", crew:["captain"]},
+      {defId:"sm021", crew:["explorer"]},
+      {defId:"sm004", crew:["helmsman"]} ],
+    [ {defId:"sm041", crew:["captain"]},
+      {defId:"sm069", crew:["helmsman"]} ],
   ];
   renderBuilder();
 }
