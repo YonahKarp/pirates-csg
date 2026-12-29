@@ -371,7 +371,7 @@ function initPoolFilters(){
   if (!fSel || fSel.options.length>1) return;
   [...new Set(SHIPS.map(d=>d.faction))].sort().forEach(f=>{
     const o=document.createElement("option"); o.value=f; o.textContent=f; fSel.appendChild(o); });
-  $("#pool-search").addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase(); renderBuilder(); });
+  const _ps=$("#pool-search"); if(_ps) _ps.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase(); renderBuilder(); });
   const s2=$("#pool-search2");
   if (s2) s2.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase();
     const s1=$("#pool-search"); if(s1) s1.value=e.target.value; renderBuilder(); });
