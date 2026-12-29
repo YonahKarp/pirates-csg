@@ -3,7 +3,7 @@
 const WORLD = { w: 2600, h: 1600 };
 const S_LEN = 144, L_LEN = 210;               // L ≈ 1.46 × S (printed bars)
 const SEG_LEN = { S: S_LEN, L: L_LEN };
-const SHIP_DIMS = { 1:[150,62], 2:[185,74], 3:[215,82], 4:[300,86], 5:[335,100] };
+const SHIP_DIMS = { 1:[150,62], 2:[185,74], 3:[215,82], 4:[300,86], 5:[335,100], 6:[380,104], 8:[460,112], 10:[540,120] };
 const HULL_IMG = {
   "1":"1m-sloop-hull.png", "2":"2M-square-hull.png", "3":"3M-square-hull.png",
   "3schooner":"3m-schooner-hull.png", "4":"4m-square-hull.png",
@@ -19,7 +19,24 @@ const MAST_IMG = {
   "5":["5m-square-mast1.png","5m-square-mast2.png","5m-square-mast3.png","5m-square-mast3.png","5m-square-mast5.png"],
 };
 const FLAG_IMG = { Pirate:"flag-pirates.png", England:"flag-england.png", Spain:"flag-spain.png",
-  France:"flag-france.png", America:"flag-america.png", Cursed:"flag-cursed.png" };
+  France:"flag-france.png", America:"flag-america.png", Cursed:"flag-cursed.png",
+  Corsairs:"flag-barbarycorsairs.png", Jade:"flag-jaderebellion.png",
+  Viking:"flag-viking.png", Mercenary:"flag-mercenary.png" };
+const CREATURE_ART = {
+  kraken:  { hull:"8m-kraken-hull.png", masts:[1,2,3,4,5,6,7,8].map(i=>`8m-kraken-mast${i}.png`) },
+  octopus: { hull:"5m-octopus-hull.png", masts:[1,2,3,4,5].map(i=>`5m-octopus-mast${i}.png`) },
+  titan:   { hull:"4m-titan-hull.png", masts:[1,2,3,4].map(i=>`4m-titan-arm${i}.png`) },
+  dragon:  { hull:"4m-dragon-hull.png", masts:[1,2,3,4].map(i=>`4m-dragon-mast${i}.png`) },
+  serpent: { hull:"4m-serpent-hull.png", masts:[1,2,3,4].map(i=>`4m-serpent-mast${i}.png`) },
+  shark:   { hull:"2m-shark-hull.png", masts:["2m-shark-mast1.png","2m-shark-mast2.png"] },
+  scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
+};
+function shipArt(d){
+  const specific = "ship-"+d.id+".webp";
+  if (window.ASSET_DATA && window.ASSET_DATA[specific]) return assetSrc(specific);
+  if (d.creature) return assetSrc("creature-"+d.creature+".webp");
+  return assetSrc("generic-"+(SHIP_DIMS[d.masts]?d.masts:5)+".webp");
+}
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
 const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
 const PLAYER_NAMES = ["Captain One", "Captain Two"];
@@ -115,14 +132,35 @@ function fleetProblem(p){
   }
   return null;
 }
+const poolFilter = { q:"", faction:"", set:"" };
+function initPoolFilters(){
+  const fSel=$("#pool-faction"), sSel=$("#pool-set");
+  if (!fSel || fSel.options.length>1) return;
+  [...new Set(SHIPS.map(d=>d.faction))].sort().forEach(f=>{
+    const o=document.createElement("option"); o.value=f; o.textContent=f; fSel.appendChild(o); });
+  [...new Set(SHIPS.map(d=>d.set))].sort().forEach(s=>{
+    const o=document.createElement("option"); o.value=s; o.textContent=s; sSel.appendChild(o); });
+  $("#pool-search").addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase(); renderBuilder(); });
+  fSel.addEventListener("change", e=>{ poolFilter.faction=e.target.value; renderBuilder(); });
+  sSel.addEventListener("change", e=>{ poolFilter.set=e.target.value; renderBuilder(); });
+}
 function renderBuilder(){
+  initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
-  for (const d of SHIPS){
+  const matches = SHIPS.filter(d =>
+    (!poolFilter.faction || d.faction===poolFilter.faction) &&
+    (!poolFilter.set || d.set===poolFilter.set) &&
+    (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
+      (d.creature && "sea monster creature".includes(poolFilter.q))));
+  const shown = matches.slice(0, 60);
+  const pc=$("#pool-count");
+  if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>60?", showing 60 — search to narrow":""})`;
+  for (const d of shown){
     const el = document.createElement("div"); el.className = "pool-ship";
     el.style.setProperty("--faction", FACTIONS[d.faction].accent);
     const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
     el.innerHTML = `
-      <div class="ship-art"><img src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}">
+      <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}">
         <span class="pts-badge">${d.pts} pts</span></div>
       <h4>${d.name}</h4>
       <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set}</div>
@@ -151,7 +189,7 @@ function renderBuilder(){
       const el = document.createElement("div"); el.className = "fleet-ship";
       el.style.setProperty("--faction", FACTIONS[d.faction].accent);
       el.innerHTML = `<div class="fleet-head">
-          <img class="fleet-thumb" src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}">
+          <img class="fleet-thumb" src="${shipArt(d)}" alt="${d.name}">
           <div><h4>${d.name}</h4>
           <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.pts} pts</div>
           <div class="stat-chips"><span>⛵ ${d.masts}</span><span>📦 ${d.cargo}</span>
@@ -161,7 +199,7 @@ function renderBuilder(){
           const c=crewDef(id);
           return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
         }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
-        <div class="crewadd">${CREW.filter(c=>!f.crew.includes(c.id)).map(c=>
+        <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':CREW.filter(c=>!f.crew.includes(c.id)).map(c=>
           `<button data-addcrew="${c.id}" title="${c.ability}">+ ${c.name} (${c.pts})</button>`).join("")}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
@@ -377,6 +415,7 @@ function canShootShip(ship){
     !(hasTag(ship,"noShootWithTreasure") && ship.treasure.length);
 }
 function canExploreShip(ship){
+  if (def(ship).creature) return false; // sea creatures can't explore/load
   const docked = ship.dockedId ? islandById(ship.dockedId) : null;
   return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
     !ship.actionUsed && docked && docked.homeOf===null &&
@@ -469,7 +508,7 @@ function renderInspector(){
   box.innerHTML = `<div class="card">
     <h3>${d.name} <span class="owner-tag p${ship.owner}">${PLAYER_NAMES[ship.owner]}</span></h3>
     <div class="meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.pts} pts</div>
-    <div class="ship-art"><img src="${assetSrc("ship-"+d.id+".webp")}" alt="${d.name}"></div>
+    <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
     <div class="statrow"><span>⛵ Move <b>${moveSegments(ship).join("+")}</b></span>
       <span>📦 Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
@@ -676,27 +715,29 @@ function drawShip(c, ship){
   // acted (and have no Captain shot pending) are greyed out.
   const spent = G.phase==="play" && ship.owner===G.turn &&
                 ship.actionUsed && !ship.captainShootPending;
-  c.save(); c.translate(ship.x, ship.y);
+  c.save(); c.translate(ship.rx??ship.x, ship.ry??ship.y);
   if (spent){ c.globalAlpha=0.45; try{ c.filter="grayscale(85%)"; }catch(e){} }
   // owner ring + selection
   c.strokeStyle = PLAYER_COLORS[ship.owner]; c.lineWidth = 5;
-  c.beginPath(); c.ellipse(0,0,len/2+12,wid/2+14,ship.heading,0,7); c.stroke();
+  c.beginPath(); c.ellipse(0,0,len/2+12,wid/2+14,ship.rh??ship.heading,0,7); c.stroke();
   if (ship.ghost) c.globalAlpha = spent ? 0.3 : 0.55;
   if (G.selectedId===ship.uid){
     c.strokeStyle="#ffe9a8"; c.lineWidth=4; c.setLineDash([14,9]);
-    c.beginPath(); c.ellipse(0,0,len/2+24,wid/2+26,ship.heading,0,7); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.ellipse(0,0,len/2+24,wid/2+26,ship.rh??ship.heading,0,7); c.stroke(); c.setLineDash([]);
   }
-  c.rotate(ship.heading);
-  const hull = loadImg(HULL_IMG[key] || HULL_IMG[d.masts]);
+  c.rotate(ship.rh??ship.heading);
+  const hull = loadImg(d.creature ? CREATURE_ART[d.creature].hull
+                                   : (HULL_IMG[key] || HULL_IMG[Math.min(5,d.masts)]));
   if (hull.complete && hull.naturalWidth) c.drawImage(hull,-len/2,-wid/2,len,wid);
   else { c.fillStyle="#7a5230"; c.beginPath(); c.ellipse(0,0,len/2,wid/2,0,0,7); c.fill(); }
   // masts / sails fore -> aft
-  const mastImgs = MAST_IMG[key] || MAST_IMG[d.masts];
+  const mastImgs = d.creature ? CREATURE_ART[d.creature].masts
+    : (MAST_IMG[key] || MAST_IMG[Math.min(5,d.masts)]);
   for (let i=0;i<d.masts;i++){
     const t = d.masts===1 ? 0.05 : 0.32 - 0.64*(i/(d.masts-1));
     const mx = len*t;
     if (ship.mastsUp[i]){
-      const img = loadImg(mastImgs[i]);
+      const img = loadImg(mastImgs[i % mastImgs.length]);
       const mw = wid*0.95, mh = wid*1.55;
       // drop shadow so the sail lifts off the hull instead of reading flat
       c.fillStyle="rgba(4,20,30,.30)";
@@ -815,6 +856,40 @@ function noise(t, dur, {vol=0.4, freq=800, q=0.7, type="bandpass", slide=null}={
   g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
   src.connect(f); f.connect(g); g.connect(sfxGain);
   src.start(t); src.stop(t+dur+0.05);
+}
+/* Selecting a ship: a little motif by nationality, pitched/sized by masts;
+   sea monsters growl. */
+function selectSound(d){
+  if (!AC || muted) return;
+  const t=AC.currentTime+0.01;
+  if (d.creature){
+    tone(110,t,0.7,{type:"sawtooth",vol:0.22,slide:55});
+    tone(165,t+0.05,0.6,{type:"sawtooth",vol:0.14,slide:82});
+    noise(t,0.6,{vol:0.16,freq:400,slide:120});
+    return;
+  }
+  const size = Math.min(6, d.masts||3);
+  const base = 880/Math.pow(1.16, size-1); // bigger ship, deeper voice
+  const bell = ()=>{ tone(base*2,t,0.5,{vol:0.10}); tone(base*3,t,0.35,{vol:0.05}); };
+  const motifs = {
+    England:  ()=>{ [1,1.5,2].forEach((m,i)=>tone(base*m,t+i*0.11,0.34,{type:"sawtooth",vol:0.07})); bell(); },
+    Spain:    ()=>{ [1,1.25,1.5,2].forEach((m,i)=>tone(base*m,t+i*0.055,0.28,{type:"triangle",vol:0.16})); },
+    France:   ()=>{ [1,1.335,1.5].forEach((m,i)=>{ tone(base*m,t+i*0.13,0.36,{type:"triangle",vol:0.15});
+                      tone(base*m*1.004,t+i*0.13,0.36,{type:"triangle",vol:0.09}); }); },
+    America:  ()=>{ [2,1.5,1.25,1.5].forEach((m,i)=>tone(base*m,t+i*0.09,0.22,{type:"sine",vol:0.16})); },
+    Pirate:   ()=>{ noise(t,0.18,{vol:0.22,freq:180,type:"lowpass"});
+                    tone(base/2,t,0.4,{type:"sine",vol:0.3,slide:base/3});
+                    tone(base*1.19,t+0.12,0.3,{type:"triangle",vol:0.13}); },
+    Cursed:   ()=>{ tone(base,t,0.65,{type:"sine",vol:0.16,slide:base*0.94});
+                    tone(base*1.06,t,0.65,{type:"sine",vol:0.12,slide:base}); },
+    Corsairs: ()=>{ [1,1.189,1.5,1.189].forEach((m,i)=>tone(base*m,t+i*0.09,0.26,{type:"triangle",vol:0.15})); },
+    Jade:     ()=>{ [1,1.122,1.335,1.498].forEach((m,i)=>tone(base*m*1.5,t+i*0.1,0.4,{type:"sine",vol:0.13})); },
+    Viking:   ()=>{ tone(base/2,t,0.55,{type:"sawtooth",vol:0.10,slide:base/2*1.5});
+                    noise(t,0.3,{vol:0.10,freq:250,type:"lowpass"}); },
+    Mercenary:()=>{ [1,1.5].forEach((m,i)=>tone(base*m,t+i*0.1,0.25,{type:"square",vol:0.05})); bell(); },
+  };
+  (motifs[d.faction] || motifs.Pirate)();
+  if (size>=5) bell();
 }
 function sfx(name){
   if (!AC || muted) return;
@@ -1002,7 +1077,7 @@ function lootIsland(isle){
   return true;
 }
 function selectShip(ship){
-  sfx("select");
+  selectSound(def(ship));
   G.selectedId = ship.uid;
   // Pressing a ship that can move immediately enables the move UI.
   if (canMoveShip(ship)) startMove(ship);
@@ -1143,10 +1218,15 @@ function sailSegment(p){
     draw(); return;
   }
   {
+    const from={x:ship.x,y:ship.y,heading:ship.heading};
+    const towedFrom = ship.towingId ? (()=>{const t=shipById(ship.towingId);
+      return t?{ship:t,x:t.x,y:t.y,heading:t.heading}:null;})() : null;
     const nb={x:bow.x+Math.cos(heading)*travelled, y:bow.y+Math.sin(heading)*travelled};
     ship.x=nb.x-Math.cos(heading)*len/2; ship.y=nb.y-Math.sin(heading)*len/2;
     ship.heading=heading; ctx.moved=true;
     towFollow(ship);
+    animateShip(ship, from, 500);
+    if (towedFrom) animateShip(towedFrom.ship, towedFrom, 500);
   }
   ctx.idx++;
   sfx("sail");
@@ -1156,6 +1236,22 @@ function sailSegment(p){
   }
   if (ctx.idx>=ctx.segments.length) finishMove();
   else { updateChrome(); startMoveChips(); draw(); }
+}
+function animateShip(ship, from, ms){
+  const to={x:ship.x,y:ship.y,heading:ship.heading};
+  const dh=angDiff(to.heading, from.heading);
+  const t0=performance.now();
+  ship.rx=from.x; ship.ry=from.y; ship.rh=from.heading;
+  (function frame(now){
+    const k=Math.min(1,(now-t0)/ms);
+    const e=1-Math.pow(1-k,3);
+    ship.rx=from.x+(to.x-from.x)*e;
+    ship.ry=from.y+(to.y-from.y)*e;
+    ship.rh=from.heading+dh*e;
+    draw();
+    if (k<1) requestAnimationFrame(frame);
+    else { ship.rx=ship.ry=ship.rh=null; draw(); }
+  })(t0);
 }
 function towFollow(ship){
   if (!ship.towingId) return;
@@ -1206,12 +1302,12 @@ async function finishMove(){
     }
   }
   // ram?
-  if (!ship.ghost && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
-    const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && bowTouchesShip(ship,o));
+  if (!ship.ghost && !def(ship).creature && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
+    const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && !def(o).creature && bowTouchesShip(ship,o));
     if (victim && ctx.moved) await resolveRam(ship, victim);
   }
   // tow a derelict?
-  if (!ship.ghost && !ship.towingId){
+  if (!ship.ghost && !def(ship).creature && !ship.towingId){
     const der = G.ships.find(o=>o.uid!==ship.uid && !o.sunk && mastsUp(o)===0 &&
       !o.towedById && shipsTouch(ship,o) &&
       segPointDist(bowPos(o), ...hullSeg(ship)) < shipRadius(ship)+30);

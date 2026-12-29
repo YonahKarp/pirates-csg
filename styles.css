@@ -88,6 +88,11 @@ button.big{font-size:17px;padding:10px 22px}
 .pts{font-weight:bold}
 .pts.over{color:var(--red)}
 #pool{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pool-filters{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.pool-filters input{flex:1 1 160px;padding:7px 10px;border:1.5px solid #b89b5e;
+  border-radius:8px;font-family:inherit;font-size:14px;background:#fffaf0}
+.pool-filters select{padding:7px;border:1.5px solid #b89b5e;border-radius:8px;
+  font-family:inherit;font-size:13px;background:#fffaf0}
 .pool-ship{background:#fffaf0;border:1.5px solid #8a6d3b;border-top:5px solid var(--faction,#8a6d3b);
   border-radius:10px;padding:8px;font-size:13px;display:flex;flex-direction:column}
 .pool-ship h4{margin:6px 0 0;font-size:16px}

@@ -8,9 +8,13 @@ const FACTIONS = {
   France:  { color: "#1f3a6e", sail: "#e9eef7", accent: "#2e5aa8", flag: "🇫🇷" },
   America: { color: "#274156", sail: "#f0ead8", accent: "#a33b3b", flag: "🇺🇸" },
   Cursed:  { color: "#17352b", sail: "#b9c9b4", accent: "#3f7d5c", flag: "👁" },
+  Corsairs:{ color: "#4a2c14", sail: "#e8dcc0", accent: "#b5762a", flag: "🌙" },
+  Jade:    { color: "#14532d", sail: "#d9e8c9", accent: "#2e7d4f", flag: "🐉" },
+  Viking:  { color: "#3a3f4a", sail: "#d8dde6", accent: "#5b7a99", flag: "🪓" },
+  Mercenary:{ color: "#4a4230", sail: "#e6ddc4", accent: "#8a7a3b", flag: "⚔" },
 };
 
-const SHIPS = [
+const STARTER_SHIPS = [
   { id:"banshees-cry", name:"Banshee's Cry", set:"RV013", faction:"Pirate", pts:3, masts:1, cargo:4, move:["L","L"], cannons:["5S"],
     ability:"This ship cannot shoot when she carries treasure.", tags:["noShootWithTreasure"] },
   { id:"darkhawk-ii", name:"Darkhawk II", set:"SMU011", faction:"Pirate", pts:10, masts:4, cargo:8, move:["L"], cannons:["2S","3L","3L","2S"],
@@ -38,6 +42,8 @@ const SHIPS = [
   { id:"sea-hag", name:"Sea Hag", set:"RF031", faction:"Cursed", pts:15, masts:4, cargo:3, move:["L"], cannons:["3S","3S","3S","3S"],
     ability:"Schooner. If this ship ends her turn in a fog bank, next turn she may move out of any other fog bank. (No fog banks in v1.)", tags:["schooner"] },
 ];
+
+const SHIPS = STARTER_SHIPS.concat(typeof LIBRARY_SHIPS!=="undefined"?LIBRARY_SHIPS:[]);
 
 // Generic crew: exact costs/effects from the Complete Game rules.
 // Crew take 1 cargo (Oarsman 0) and only work on a ship of their own

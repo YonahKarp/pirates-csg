@@ -64,7 +64,12 @@
     <div class="builder-cols">
       <div class="fleet-col" id="fleet-0"></div>
       <div class="pool-col">
-        <h2>Ships</h2>
+        <h2>Ships <span id="pool-count" class="fine"></span></h2>
+        <div class="pool-filters">
+          <input id="pool-search" type="search" placeholder="Search 1,000+ ships & sea monsters…">
+          <select id="pool-faction"><option value="">All factions</option></select>
+          <select id="pool-set"><option value="">All sets</option></select>
+        </div>
         <div id="pool"></div>
       </div>
       <div class="fleet-col" id="fleet-1"></div>
@@ -93,6 +98,7 @@
   </div>
 </div>
 
+<script src="ships-data.js"></script>
 <script src="data.js"></script>
 <script src="assets-data.js"></script>
 <script src="music-data.js"></script>
