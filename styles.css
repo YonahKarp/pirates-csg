@@ -271,3 +271,14 @@ body{background:#0a0603}
 .builder-cols{align-items:stretch!important}
 .pool-col,.fleet-col{min-height:0!important;height:100%}
 #pool{overflow-y:auto!important;min-height:0!important}
+@media (max-width:900px){
+  .builder-sheet{padding:10px}
+  .builder-sheet .fine{display:none}
+  .builder-top{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .builder-top>*{flex:none}
+  .builder-top #fleet-name{flex:1 1 110px;min-width:100px}
+  .fleet-col{max-height:20dvh}
+  .pool-col h2{font-size:15px;margin:0 0 4px}
+  #pool{gap:6px}
+}
+.title-logo{mix-blend-mode:screen}
