@@ -573,3 +573,8 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .dual{background:
   repeating-linear-gradient(90deg,transparent 0,transparent calc(25% - 1px),rgba(243,226,176,.55) calc(25% - 1px),rgba(243,226,176,.55) 25%) center/100% 12px no-repeat,
   linear-gradient(90deg,#5a3d16,#8a6d3b) center/100% 5px no-repeat}
+.dual input[type=range]{border:none!important;border-image:none!important;background:transparent!important;
+  box-shadow:none!important;padding:0!important}
+.dual input[type=range]::-webkit-slider-thumb{background:radial-gradient(circle at 35% 35%,#e6c87a,#8a6d3b 60%,#5a3d16)!important;
+  border:2px solid #241708!important;width:22px;height:22px}
+.dual{height:28px;margin:2px 0 6px}
