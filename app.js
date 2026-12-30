@@ -456,8 +456,7 @@ function renderBuilder(){
       <div class="card-head">
         <span class="pts-box"><b>${d.pts}</b><small>POINTS</small></span>
         ${ico("flag-"+d.faction.toLowerCase(),"flag-ico")}
-        <span class="card-name"><h4>${d.name}</h4>
-        <div class="ship-meta">${d.faction} · ${d.set}</div></span></div>
+        <span class="card-name"><h4>${d.name}</h4></span></div>
       <div class="stat-chips">
         <span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
         <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
