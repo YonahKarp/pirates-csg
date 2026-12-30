@@ -383,7 +383,7 @@ function fleetProblem(p){
   }
   return null;
 }
-const poolFilter = { q:"", faction:"", moveMin:0, moveMax:8, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
+const poolFilter = { q:"", faction:"", moveMin:0, moveMax:4, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
 function initPoolFilters(){
   const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
@@ -405,7 +405,7 @@ function initPoolFilters(){
   dual("#masts-min","#masts-max","#masts-val","mastsMin","mastsMax");
   dual("#pts-min","#pts-max","#pts-val","ptsMin","ptsMax");
   dual("#move-min","#move-max","#move-val","moveMin","moveMax");
-  const mv=$("#move-val"); const MOVE_STEPS=["S","L","S + S","S + L","L + L","S + S + S","S + S + L","S + L + L","L + L + L"];
+  const mv=$("#move-val"); const MOVE_STEPS=["S","L","S + S","S + L","L + L"];
   const mvUpd=()=>mv.textContent=MOVE_STEPS[poolFilter.moveMin]+" – "+MOVE_STEPS[poolFilter.moveMax];
   $("#move-min").addEventListener("input",mvUpd); $("#move-max").addEventListener("input",mvUpd);
 }
@@ -456,7 +456,7 @@ function renderBuilder(){
   let matches = SHIPS.filter(d =>
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
     (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
-    ((d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))>=[57.5,83.8,115,141.3,167.6,172.5,198.8,225.1,251.4][poolFilter.moveMin]-0.1 && (d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))<=[57.5,83.8,115,141.3,167.6,172.5,198.8,225.1,251.4][poolFilter.moveMax]+0.1) &&
+    ((d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))>=[57.5,83.8,115,141.3,167.6][poolFilter.moveMin]-0.1 && (d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))<=[57.5,83.8,115,141.3,167.6][poolFilter.moveMax]+0.1) &&
     (d.pts>=poolFilter.ptsMin && d.pts<=poolFilter.ptsMax) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
       (d.ability||"").toLowerCase().includes(poolFilter.q) ||
