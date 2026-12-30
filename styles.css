@@ -582,3 +582,7 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 #builder-menu{display:none!important}
 .dual input[type=range]::-webkit-slider-thumb{margin-top:0}
 .dual input[type=range]{height:28px}
+.dual{height:24px}
+.dual input[type=range]{height:24px;top:0}
+.dual input[type=range]::-webkit-slider-runnable-track{height:24px;background:transparent}
+.dual input[type=range]::-webkit-slider-thumb{margin-top:1px}

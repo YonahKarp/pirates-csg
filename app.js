@@ -393,7 +393,7 @@ function initPoolFilters(){
   const s2=$("#pool-search2");
   if (s2) s2.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase();
     const s1=$("#pool-search"); if(s1) s1.value=e.target.value; renderBuilder(); });
-  for (const key of ["faction","type","sort"])
+  for (const key of ["faction","sort"])
     $("#pool-"+key).addEventListener("change", e=>{ poolFilter[key]=e.target.value; renderBuilder(); });
   const dual=(minId,maxId,valId,loKey,hiKey)=>{
     const mn=$(minId),mx=$(maxId),val=$(valId);
@@ -457,7 +457,6 @@ function renderBuilder(){
     (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
     ((d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))>=poolFilter.moveMin && (d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))<=poolFilter.moveMax) &&
     (d.pts>=poolFilter.ptsMin && d.pts<=poolFilter.ptsMax) &&
-    (!poolFilter.type || (poolFilter.type==="creature" ? !!d.creature : !d.creature)) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
       (d.ability||"").toLowerCase().includes(poolFilter.q) ||
       (d.creature && "sea monster creature".includes(poolFilter.q))));
