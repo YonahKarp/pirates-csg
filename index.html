@@ -6,7 +6,7 @@
 <title>Pirates CSG — Web</title>
 <link href="https://fonts.googleapis.com/css2?family=Vollkorn:wght@600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="font.css">
-<link rel="stylesheet" href="styles.css?v=20261230u">
+<link rel="stylesheet" href="styles.css?v=20261230v">
 </head>
 <body>
 <header id="topbar">
@@ -82,17 +82,14 @@
         <div class="pool-filters"><button type="button" class="filters-x" aria-label="Close filters">✕</button>
           
           <select id="pool-faction"><option value="">All factions</option></select>
-          <select id="pool-masts"><option value="">Any masts</option>
-            <option value="1">1 mast</option><option value="2">2 masts</option>
-            <option value="3">3 masts</option><option value="4">4 masts</option>
-            <option value="5">5 masts</option><option value="6">6+ masts</option></select>
+          <label class="range-wrap">Masts <span id="masts-val">1–5</span>
+<span class="dual"><input type="range" id="masts-min" min="1" max="5" value="1"><input type="range" id="masts-max" min="1" max="5" value="5"></span></label>
           <select id="pool-move"><option value="">Any move</option>
             <option value="S">S</option><option value="L">L</option>
             <option value="S+S">S+S</option><option value="S+L">S+L</option>
             <option value="L+L">L+L</option><option value="fast">Fast (2+ segments)</option></select>
-          <select id="pool-pts"><option value="">Any points</option>
-            <option value="5">≤5 pts</option><option value="10">≤10 pts</option>
-            <option value="15">≤15 pts</option><option value="20">≤20 pts</option></select>
+          <label class="range-wrap">Points <span id="pts-val">0–25</span>
+<span class="dual"><input type="range" id="pts-min" min="0" max="25" value="0"><input type="range" id="pts-max" min="0" max="25" value="25"></span></label>
           <select id="pool-type"><option value="">Ships & monsters</option>
             <option value="ship">Ships only</option>
             <option value="creature">Sea monsters only</option></select>
@@ -131,6 +128,6 @@
 <script src="crew-imgs.js"></script>
 <script src="icons-data.js?v=20261230c"></script>
 <script src="ships3d.js?v=20261230h"></script>
-<script src="app.js?v=20261230r"></script>
+<script src="app.js?v=20261230s"></script>
 </body>
 </html>

@@ -542,3 +542,16 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .filters-x{position:absolute!important;top:4px;right:4px;z-index:3}
 .fleet-ship{position:relative}
 .fleet-ship button[data-rm]{position:absolute;top:6px;right:6px;z-index:3}
+.range-wrap{display:flex;flex-direction:column;gap:2px;color:#f3e2b0;font-size:15px;min-width:150px;flex:1}
+.range-wrap span[id$="-val"]{color:#c9a055}
+.dual{position:relative;height:24px}
+.dual input[type=range]{position:absolute;inset:0;width:100%;appearance:none;-webkit-appearance:none;
+  background:transparent;pointer-events:none;margin:0}
+.dual input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;
+  background:linear-gradient(90deg,#5a3d16,#8a6d3b)}
+.dual input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:#8a6d3b}
+.dual input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;pointer-events:auto;
+  width:20px;height:20px;border-radius:50%;margin-top:-8px;cursor:pointer;
+  background:var(--circle-btn) center/contain no-repeat;border:none}
+.dual input[type=range]::-moz-range-thumb{pointer-events:auto;width:20px;height:20px;border-radius:50%;
+  background:#8a6d3b;border:2px solid #3a2810;cursor:pointer}

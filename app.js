@@ -383,7 +383,7 @@ function fleetProblem(p){
   }
   return null;
 }
-const poolFilter = { q:"", faction:"", masts:"", move:"", pts:"", type:"", sort:"" };
+const poolFilter = { q:"", faction:"", move:"", type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
 function initPoolFilters(){
   const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
@@ -393,8 +393,16 @@ function initPoolFilters(){
   const s2=$("#pool-search2");
   if (s2) s2.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase();
     const s1=$("#pool-search"); if(s1) s1.value=e.target.value; renderBuilder(); });
-  for (const key of ["faction","masts","move","pts","type","sort"])
+  for (const key of ["faction","move","type","sort"])
     $("#pool-"+key).addEventListener("change", e=>{ poolFilter[key]=e.target.value; renderBuilder(); });
+  const dual=(minId,maxId,valId,loKey,hiKey)=>{
+    const mn=$(minId),mx=$(maxId),val=$(valId);
+    const upd=()=>{ let lo=+mn.value,hi=+mx.value;
+      if(lo>hi){ if(document.activeElement===mn){hi=lo;mx.value=hi;} else {lo=hi;mn.value=lo;} }
+      poolFilter[loKey]=lo; poolFilter[hiKey]=hi; val.textContent=lo+"–"+hi; renderBuilder(); };
+    mn.addEventListener("input",upd); mx.addEventListener("input",upd); };
+  dual("#masts-min","#masts-max","#masts-val","mastsMin","mastsMax");
+  dual("#pts-min","#pts-max","#pts-val","ptsMin","ptsMax");
 }
 function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
@@ -442,10 +450,10 @@ function renderBuilder(){
   const pool = $("#pool"); pool.innerHTML = "";
   let matches = SHIPS.filter(d =>
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
-    (!poolFilter.masts || (poolFilter.masts==="6" ? d.masts>=6 : d.masts===+poolFilter.masts)) &&
+    (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
     (!poolFilter.move || (poolFilter.move==="fast" ? d.move.length>=2
                           : d.move.join("+")===poolFilter.move)) &&
-    (!poolFilter.pts || d.pts<=+poolFilter.pts) &&
+    (d.pts>=poolFilter.ptsMin && d.pts<=poolFilter.ptsMax) &&
     (!poolFilter.type || (poolFilter.type==="creature" ? !!d.creature : !d.creature)) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
       (d.ability||"").toLowerCase().includes(poolFilter.q) ||
