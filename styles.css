@@ -452,3 +452,7 @@ button .stat-ico{height:22px}
 .die i{border-radius:50%}
 .die-S{background:#f4f1e8}.die-S i.pip{background:#111}
 .die-L{background:#d92b20}.die-L i.pip{background:#fff}
+.stat-chips span.die,.statrow span.die{padding:2px;border:none}
+.stat-chips span.die-S,.statrow span.die-S{background:#f4f1e8}
+.stat-chips span.die-L,.statrow span.die-L{background:#d92b20}
+.die i{display:block;width:100%;height:100%}
