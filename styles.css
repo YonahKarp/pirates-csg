@@ -538,3 +538,7 @@ select{appearance:none;-webkit-appearance:none;font-family:Windlass,Georgia,seri
 select:hover{border-color:#c9a055}
 select:focus{outline:2px solid #c9a055;outline-offset:1px}
 select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,serif}
+.pool-filters{position:relative;padding:34px 8px 8px}
+.filters-x{position:absolute!important;top:4px;right:4px;z-index:3}
+.fleet-ship{position:relative}
+.fleet-ship button[data-rm]{position:absolute;top:6px;right:6px;z-index:3}
