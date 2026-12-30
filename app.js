@@ -383,7 +383,7 @@ function fleetProblem(p){
   }
   return null;
 }
-const poolFilter = { q:"", faction:"", move:"", type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
+const poolFilter = { q:"", faction:"", moveMin:57, moveMax:168, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
 function initPoolFilters(){
   const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
@@ -393,7 +393,7 @@ function initPoolFilters(){
   const s2=$("#pool-search2");
   if (s2) s2.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase();
     const s1=$("#pool-search"); if(s1) s1.value=e.target.value; renderBuilder(); });
-  for (const key of ["faction","move","type","sort"])
+  for (const key of ["faction","type","sort"])
     $("#pool-"+key).addEventListener("change", e=>{ poolFilter[key]=e.target.value; renderBuilder(); });
   const dual=(minId,maxId,valId,loKey,hiKey)=>{
     const mn=$(minId),mx=$(maxId),val=$(valId);
@@ -404,6 +404,9 @@ function initPoolFilters(){
     mn.addEventListener("input",upd); mx.addEventListener("input",upd); };
   dual("#masts-min","#masts-max","#masts-val","mastsMin","mastsMax");
   dual("#pts-min","#pts-max","#pts-val","ptsMin","ptsMax");
+  dual("#move-min","#move-max","#move-val","moveMin","moveMax");
+  const mv=$("#move-val"); const mvUpd=()=>mv.textContent=poolFilter.moveMin+"–"+poolFilter.moveMax+"mm";
+  $("#move-min").addEventListener("input",mvUpd); $("#move-max").addEventListener("input",mvUpd);
 }
 function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
@@ -452,8 +455,7 @@ function renderBuilder(){
   let matches = SHIPS.filter(d =>
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
     (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
-    (!poolFilter.move || (poolFilter.move==="fast" ? d.move.length>=2
-                          : d.move.join("+")===poolFilter.move)) &&
+    ((d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))>=poolFilter.moveMin && (d.move.reduce((t,s)=>t+(s==="L"?83.8:57.5),0))<=poolFilter.moveMax) &&
     (d.pts>=poolFilter.ptsMin && d.pts<=poolFilter.ptsMax) &&
     (!poolFilter.type || (poolFilter.type==="creature" ? !!d.creature : !d.creature)) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
