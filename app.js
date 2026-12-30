@@ -411,9 +411,10 @@ function crewPicker(p, fi){
     const matches=pool.filter(c=>!q||c.name.toLowerCase().includes(q)||
       c.ability.toLowerCase().includes(q)).slice(0,40);
     list.innerHTML=matches.map(c=>
-      `<div class="crewline" data-add="${c.id}" style="cursor:pointer;padding:6px 4px;border-bottom:1px solid #e3d3a8">
-        <b>${c.name}</b> · ${c.pts} pts${c.faction?" · "+c.faction:" · equipment"}<br>
-        <span style="font-size:12px;opacity:.8">${c.ability.slice(0,140)}</span></div>`).join("")
+      `<div class="crewline" data-add="${c.id}">
+        ${window.CREW_IMGS&&window.CREW_IMGS[c.id]?`<img class="crew-img" src="${window.CREW_IMGS[c.id]}" alt="">`:""}
+        <span><b>${c.name}</b> · ${c.pts} pts${c.faction?" · "+c.faction:" · equipment"}<br>
+        <span style="font-size:13px;opacity:.85">${c.ability.slice(0,140)}</span></span></div>`).join("")
       || "<p>No matches.</p>";
     list.querySelectorAll("[data-add]").forEach(el=>el.onclick=()=>{
       f.crew.push(el.dataset.add); renderBuilder();
