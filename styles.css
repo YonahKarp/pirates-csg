@@ -467,3 +467,7 @@ button .stat-ico{height:22px}
 .die i.pip{background:#111}
 .die-L i.pip{background:#e8e2d0}
 .die-svg{width:22px;height:22px;vertical-align:-6px;margin-right:2px;flex:none}
+.pts-badge{position:absolute;top:4px;left:4px;right:auto;gap:4px;padding:2px 4px}
+.pts-badge b{font-size:18px}
+.pts-badge small{font-size:7px}
+.flag-ico{height:17px}
