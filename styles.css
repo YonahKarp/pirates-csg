@@ -440,11 +440,11 @@ input{text-align:left!important}
 .teams-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 
 /* Card iconography: black stat bar, yellow icons, serif numerals */
-.stat-chips{font-family:Vollkorn,Georgia,serif;font-weight:800}
+.stat-chips{font-family:Windlass,Vollkorn,Georgia,serif;font-weight:800}
 .stat-chips span{background:#0a0a0a;color:#fff;border:1px solid #333;border-radius:4px;
   display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 4px}
 .stat-ico{height:20px;width:auto;vertical-align:-5px}
-.statrow{font-family:Vollkorn,Georgia,serif}
+.statrow{font-family:Windlass,Vollkorn,Georgia,serif}
 button .stat-ico{height:22px}
 .seg-L{color:#e33;font-weight:800}
 .die{display:inline-grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
@@ -456,7 +456,7 @@ button .stat-ico{height:22px}
 .stat-chips span.die-S,.statrow span.die-S{background:#f4f1e8}
 .stat-chips span.die-L,.statrow span.die-L{background:#d92b20}
 .die i{display:block;width:100%;height:100%}
-.pts-badge{background:#0a0a0a;color:#fff;font-family:Vollkorn,Georgia,serif;
+.pts-badge{background:#0a0a0a;color:#fff;font-family:Windlass,Vollkorn,Georgia,serif;
   display:flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid #333;border-radius:3px}
 .pts-badge b{font-size:26px;line-height:1}
 .pts-badge small{font-size:9px;letter-spacing:1px;align-self:flex-end;padding-bottom:2px}
