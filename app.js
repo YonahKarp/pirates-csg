@@ -453,14 +453,16 @@ function renderBuilder(){
     el.style.setProperty("--faction", FACTIONS[d.faction].accent);
     const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
     el.innerHTML = `
-      <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}">
-        <span class="pts-badge"><b>${d.pts}</b><small>POINTS</small>${ico("flag-"+d.faction.toLowerCase(),"flag-ico")}</span></div>
-      <h4>${d.name}</h4>
-      <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set}</div>
+      <div class="card-head">
+        <span class="pts-box"><b>${d.pts}</b><small>POINTS</small></span>
+        ${ico("flag-"+d.faction.toLowerCase(),"flag-ico")}
+        <span class="card-name"><h4>${d.name}</h4>
+        <div class="ship-meta">${d.faction} · ${d.set}</div></span></div>
       <div class="stat-chips">
         <span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
         <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
         <span title="Cannons, fore to aft">${ico("cannon")} ${cannonHtml(d.cannons)}</span></div>
+      <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
         <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;

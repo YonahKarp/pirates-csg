@@ -471,3 +471,15 @@ button .stat-ico{height:22px}
 .pts-badge b{font-size:18px}
 .pts-badge small{font-size:7px}
 .flag-ico{height:17px}
+.card-head{display:flex;align-items:stretch;gap:6px;margin-bottom:4px}
+.pts-box{background:#0a0a0a;color:#fff;display:flex;flex-direction:column;align-items:center;
+  padding:2px 8px;line-height:1;border:1px solid #333}
+.pts-box b{font-size:30px;font-weight:normal}
+.pts-box small{font-size:9px;letter-spacing:1px}
+.card-head .flag-ico{height:34px;align-self:center}
+.card-name{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.card-name h4{margin:0;font-size:24px;font-weight:normal;letter-spacing:1px;text-transform:uppercase;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-chips{display:flex;gap:3px;flex-wrap:nowrap}
+.stat-chips>span{flex:1;justify-content:center;border-radius:0}
+.stat-chips>span:last-child{flex:1.6}
