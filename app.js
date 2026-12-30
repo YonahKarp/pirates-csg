@@ -464,7 +464,7 @@ function renderBuilder(){
       <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
-        <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;
+        <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓":"+"}</button></div>`;
     el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
       const p = +b.dataset.add;
       if (fleets[p].some(f=>f.defId===d.id)){ $("#builder-msg").textContent =
@@ -545,7 +545,8 @@ function fleetSummary(){
 }
 if (window.WOOD_TEX) document.documentElement.style.setProperty("--wood-tex",`url("${window.WOOD_TEX}")`);
 if (window.BTN_TEX) document.documentElement.style.setProperty("--btn-tex",`url("${window.BTN_TEX}")`);
-if (window.SEA_TEX) document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
+if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])document.documentElement.style.setProperty("--circle-btn",`url(${window.ICONS["circle-btn"]})`);
+document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
   G=null; setMusic("select");
@@ -2345,7 +2346,7 @@ $("#btn-title-builder").onclick = ()=>{
   $("#builder").classList.remove("hidden");
   renderBuilder();
 };
-$("#btn-builder-back").onclick = showTitle;
+
 $("#btn-title-play").onclick = ()=>{
   const problem = fleetProblem(0) || fleetProblem(1);
   if (problem){
@@ -2465,15 +2466,15 @@ $("#btn-title-builder").onclick=()=>showTeams("build");
 const _origRenderBuilder=renderBuilder;
 renderBuilder=function(){
   _origRenderBuilder();
-  const saveBtn=$("#btn-save-fleet");
-  if (saveBtn) saveBtn.onclick=()=>{
-    const nameEl=$("#fleet-name");
+  if (teams[editTeamIdx]){ const nameEl=$("#fleet-name");
     teams[editTeamIdx]={name:(nameEl&&nameEl.value.trim())||teams[editTeamIdx].name,
       ships:JSON.parse(JSON.stringify(fleets[0]))};
-    saveTeams(); $("#builder").classList.add("hidden"); showTeams(teamsMode);
-  };
+    saveTeams(); }
 };
-$("#btn-builder-back").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
+$("#btn-builder-burger").onclick=()=>$("#builder-menu").classList.toggle("hidden");
+$("#bm-teams").onclick=()=>{ $("#builder-menu").classList.add("hidden"); $("#builder").classList.add("hidden"); showTeams(teamsMode); };
+$("#bm-title").onclick=()=>{ $("#builder-menu").classList.add("hidden"); $("#builder").classList.add("hidden"); showTitle(); };
+$("#fleet-name").addEventListener("input",()=>renderBuilder());
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function aiPace(start){ const left=1000-(performance.now()-start); if (left>0) await sleep(left); }
