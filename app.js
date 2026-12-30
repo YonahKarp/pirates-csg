@@ -400,11 +400,11 @@ function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
   const raw=[...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary")];
   const byName={};
-  for (const c of raw){ (byName[c.name]=byName[c.name]||[]).push(c); }
+  for (const c of raw){ const k=c.name.replace(/^Silver /,""); (byName[k]=byName[k]||[]).push(c); }
   const pool=Object.values(byName).map(variants=>{
     const v=variants.find(c=>c.faction===d.faction)||variants[0];
-    const generic=CREW.find(c=>c.name===v.name);
-    return {...v, id:generic?generic.id:v.id, imgId:v.id};
+    const generic=CREW.find(c=>c.name===v.name.replace(/^Silver /,""));
+    return {...v, name:generic?generic.name:v.name, id:generic?generic.id:v.id, imgId:v.id};
   }).filter(c=>!f.crew.includes(c.id) &&
     !f.crew.some(id=>{const x=crewDef(id);return x&&x.name===c.name;}));
   showModal(`Crew for ${d.name}`,
