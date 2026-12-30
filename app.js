@@ -399,7 +399,8 @@ function initPoolFilters(){
     const mn=$(minId),mx=$(maxId),val=$(valId);
     const upd=()=>{ let lo=+mn.value,hi=+mx.value;
       if(lo>hi){ if(document.activeElement===mn){hi=lo;mx.value=hi;} else {lo=hi;mn.value=lo;} }
-      poolFilter[loKey]=lo; poolFilter[hiKey]=hi; val.textContent=lo+"–"+hi; renderBuilder(); };
+      poolFilter[loKey]=lo; poolFilter[hiKey]=hi; val.textContent=lo+"–"+hi;
+      clearTimeout(dual._t); dual._t=setTimeout(renderBuilder,180); };
     mn.addEventListener("input",upd); mx.addEventListener("input",upd); };
   dual("#masts-min","#masts-max","#masts-val","mastsMin","mastsMax");
   dual("#pts-min","#pts-max","#pts-val","ptsMin","ptsMax");
