@@ -516,3 +516,9 @@ button[data-rm],.filters-x{width:34px;height:34px;border-radius:50%;border:none;
   text-shadow:0 1px 2px #000;padding:0;line-height:1;font-size:16px;flex:none}
 .filters-x{position:absolute;top:6px;right:6px}
 .pool-filters{position:relative}
+#pool{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))!important}
+.builder-cols{grid-template-columns:minmax(0,1fr) clamp(280px,32vw,460px)}
+@media (max-width:900px){
+  .builder-cols{display:flex;flex-direction:column}
+  #pool{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))!important}
+}
