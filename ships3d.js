@@ -111,13 +111,17 @@ window.Ships3D={
     for(const s of ships){
       const sx=w/2+(s.x-cam.x)*cam.scale, sy=h/2+(s.y-cam.y)*cam.scale;
       const gm=data.geom[data.types[s.id]]; if(!gm){ ok=false; continue; }
-      const sc=(s.len*1.55*cam.scale)/gm.ext*DPR;
-      let m=ortho(overlay.width,overlay.height);
-      m=mul(m,trans(sx*DPR,sy*DPR,0));
-      m=mul(m,rotZ(s.heading));
-      m=mul(m,scale(sc));
-      m=mul(m,rotX(-25*Math.PI/180));
-      m=mul(m,rotZ(30*Math.PI/180));
+      const sc=(s.len*1.3*cam.scale)/gm.ext*DPR;
+      // camera tilt in screen space: ocean plane foreshortened, masts lean up-screen
+      const T=25*Math.PI/180, cT=Math.cos(T), sT=Math.sin(T);
+      const ch=Math.cos(s.heading), sh=Math.sin(s.heading);
+      // basis columns: bow x, width y, up z -> screen px (x right, y down), depth z
+      const basis=new Float32Array([
+        ch*sc, sh*cT*sc, -sh*sT*sc, 0,
+        -sh*sc, ch*cT*sc, -ch*sT*sc, 0,
+        0, -sT*sc, cT*sc, 0,
+        sx*DPR, sy*DPR, 0, 1]);
+      let m=mul(ortho(overlay.width,overlay.height),basis);
       if(!drawShipGL(s.id,s.mastsUp,m,s.alpha)) ok=false;
     }
     return ok;
