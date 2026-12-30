@@ -532,3 +532,9 @@ button[data-rm],.filters-x{width:34px;height:34px;border-radius:50%;border:none;
 .seg.seg-L{color:#e33}
 .seg.done{opacity:.35}
 .seg.current{outline:2px solid #c9a055}
+select{appearance:none;-webkit-appearance:none;font-family:Windlass,Georgia,serif;font-size:16px;
+  color:#f3e2b0;background:#241708 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23c9a055' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 8px center;
+  border:1px solid #8a6d3b;border-radius:4px;padding:5px 26px 5px 8px;cursor:pointer}
+select:hover{border-color:#c9a055}
+select:focus{outline:2px solid #c9a055;outline-offset:1px}
+select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,serif}
