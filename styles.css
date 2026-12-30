@@ -562,3 +562,6 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .dual input[type=range]::-webkit-slider-thumb{background-color:#8a6d3b;
   box-shadow:0 0 0 2px #241708,0 1px 3px #000}
 .range-wrap{margin-bottom:2px}
+.pool-filters>.filters-x{width:34px!important;height:34px!important;flex:none!important;
+  position:absolute!important;top:4px;right:4px;left:auto;
+  background:var(--circle-btn) center/contain no-repeat!important;border:none!important}
