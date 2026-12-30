@@ -773,7 +773,7 @@ function actionButtons(ship){
   if (G.mode==="move" && G.moveCtx && G.moveCtx.shipId===ship.uid){
     const ctx = G.moveCtx;
     return `<div class="segments">${ctx.segments.map((s,i)=>
-      `<span class="seg ${i<ctx.idx?"done":i===ctx.idx?"current":""}">${s}</span>`).join("")}</div>
+      `<span class="seg ${i<ctx.idx?"done":i===ctx.idx?"current":""} ${s==="L"?"seg-L":""}">${s}</span>`).join("")}</div>
       <p style="font-size:13px;margin:4px 0">Click on the ocean to sail the highlighted
       segment (straight line from the bow; you may sail less than the full ${ctx.segments[ctx.idx]||""}).
       Contact with an island or ship stops the move.</p>
