@@ -399,10 +399,10 @@ function initPoolFilters(){
 function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
   const pool=[...CREW,...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary"),
-              ...(typeof EQUIPMENT!=="undefined"?EQUIPMENT:[])]
+]
     .filter(c=>!f.crew.includes(c.id));
-  showModal(`Crew & equipment for ${d.name}`,
-    `<input id="crew-search" type="search" placeholder="Search ${pool.length} ${d.faction} crew & equipment…"
+  showModal(`Crew for ${d.name}`,
+    `<input id="crew-search" type="search" placeholder="Search ${pool.length} ${d.faction} crew…"
        style="width:100%;padding:8px;border:1.5px solid #b89b5e;border-radius:8px;margin-bottom:8px">
      <div id="crew-list" style="max-height:46vh;overflow:auto;text-align:left"></div>`,
     [{label:"Done",value:true,primary:true}]);
@@ -496,7 +496,7 @@ function renderBuilder(){
           return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
         }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
         <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':
-          `<button data-pickcrew class="primary">+ Crew/Equipment</button>`}</div>`;
+          `<button data-pickcrew class="primary">+ Crew</button>`}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
         f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });
