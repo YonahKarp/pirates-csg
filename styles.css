@@ -565,3 +565,6 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .pool-filters>.filters-x{width:34px!important;height:34px!important;flex:none!important;
   position:absolute!important;top:4px;right:4px;left:auto;
   background:var(--circle-btn) center/contain no-repeat!important;border:none!important}
+.dual{background:linear-gradient(90deg,#5a3d16,#8a6d3b) center/100% 5px no-repeat;border-radius:3px}
+.dual input[type=range]::-webkit-slider-runnable-track{background:transparent}
+.dual input[type=range]::-moz-range-track{background:transparent}
