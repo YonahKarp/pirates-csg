@@ -483,3 +483,10 @@ button .stat-ico{height:22px}
 .stat-chips{display:flex;gap:3px;flex-wrap:nowrap}
 .stat-chips>span{flex:1;justify-content:center;border-radius:0}
 .stat-chips>span:last-child{flex:1.6}
+*{scrollbar-width:thin;scrollbar-color:#8a6d3b #1a1208}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:#1a1208}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#b08a45,#7a5a28);
+  border:2px solid #1a1208;border-radius:6px}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#c9a055,#8a6d3b)}
+::-webkit-scrollbar-corner{background:#1a1208}
