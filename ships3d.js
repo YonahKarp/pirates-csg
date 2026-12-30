@@ -24,7 +24,7 @@ function initGL(cv){
   const pr=g.createProgram();
   g.attachShader(pr,sh(g.VERTEX_SHADER,vs)); g.attachShader(pr,sh(g.FRAGMENT_SHADER,fs));
   g.linkProgram(pr); g.useProgram(pr);
-  g.enable(g.DEPTH_TEST); g.depthFunc(g.GREATER); g.clearDepth(0); g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
+  g.enable(g.DEPTH_TEST); g.depthFunc(g.LESS); g.clearDepth(1); g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
   return {g,pr,loc:{p:g.getAttribLocation(pr,'p'),uv:g.getAttribLocation(pr,'uv'),
     m:g.getUniformLocation(pr,'m'),t:g.getUniformLocation(pr,'t'),a:g.getUniformLocation(pr,'a')}};
 }
