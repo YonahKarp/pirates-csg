@@ -568,3 +568,8 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .dual{background:linear-gradient(90deg,#5a3d16,#8a6d3b) center/100% 5px no-repeat;border-radius:3px}
 .dual input[type=range]::-webkit-slider-runnable-track{background:transparent}
 .dual input[type=range]::-moz-range-track{background:transparent}
+.range-wrap{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px}
+.range-wrap .dual{flex:1 1 100%}
+.dual{background:
+  repeating-linear-gradient(90deg,transparent 0,transparent calc(25% - 1px),rgba(243,226,176,.55) calc(25% - 1px),rgba(243,226,176,.55) 25%) center/100% 12px no-repeat,
+  linear-gradient(90deg,#5a3d16,#8a6d3b) center/100% 5px no-repeat}
