@@ -79,7 +79,11 @@
     <div class="builder-cols">
       <div class="pool-col">
         <div class="ships-head"><h2>Ships <span id="pool-count" class="fine"></span></h2><input id="pool-search2" type="search" placeholder="Search ships…"><details class="filters-drop"><summary aria-label="Filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5e3b0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg></summary>
-        <div class="pool-filters"><button type="button" class="filters-x" aria-label="Close filters">✕</button>
+        <div class="pool-filters">
+          <select id="pool-sort"><option value="">Sort By:</option>
+            <option value="pts-asc">Sort By: Points ↑</option><option value="pts-desc">Sort By: Points ↓</option>
+            <option value="masts-desc">Sort By: Masts ↓</option><option value="cargo-desc">Sort By: Cargo ↓</option>
+            <option value="name">Sort By: Name A–Z</option></select><button type="button" class="filters-x" aria-label="Close filters">✕</button>
           
           <select id="pool-faction"><option value="">All factions</option></select>
           <label class="range-wrap">Masts&nbsp;<span id="masts-val">1–5</span>
@@ -89,10 +93,7 @@
           <label class="range-wrap">Points&nbsp;<span id="pts-val">0–25</span>
 <span class="dual"><input type="range" id="pts-min" min="0" max="25" value="0"><input type="range" id="pts-max" min="0" max="25" value="25"></span></label>
           
-          <select id="pool-sort"><option value="">Sort By:</option>
-            <option value="pts-asc">Sort By: Points ↑</option><option value="pts-desc">Sort By: Points ↓</option>
-            <option value="masts-desc">Sort By: Masts ↓</option><option value="cargo-desc">Sort By: Cargo ↓</option>
-            <option value="name">Sort By: Name A–Z</option></select>
+          
         </div>
         
         </details></div>
