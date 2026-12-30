@@ -440,6 +440,10 @@ function crewPicker(p, fi){
         <span style="font-size:13px;opacity:.85">${c.ability.slice(0,140)}</span></span></div>`).join("")
       || "<p>No matches.</p>";
     list.querySelectorAll("[data-add]").forEach(el=>el.onclick=()=>{
+      const nc=crewDef(el.dataset.add);
+      const used=f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0);
+      if (f.crew.some(id=>crewDef(id)?.name===nc?.name)) return;
+      if (used+(nc?.cargo??1)>d.cargo) return;
       f.crew.push(el.dataset.add); renderBuilder();
       document.querySelector("#modal").classList.add("hidden");
     });
@@ -511,17 +515,18 @@ function renderBuilder(){
         <div class="fleet-head">
           <span class="card-name"><h4>${d.name}</h4></span>
           <span class="info-i" title="${(d.ability||"No ability.").replace(/"/g,"&quot;")}">i</span>
-          <span class="pts-flag">${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}<span class="pts-box sm"><b>${d.pts}</b><small>POINTS</small></span></span>
+          <span class="pts-flag">${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}<span class="pts-box sm ${f.crew.length?"pts-crew":""}" title="${d.name} ${d.pts} pts${f.crew.map(id=>{const c=crewDef(id);return "\n"+c.name+" "+c.pts+" pts";}).join("")}\nTotal ${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)} pts"><b>${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)}</b><small>POINTS</small></span></span>
         </div>
-        <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
+        <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span class="${f.crew.length?"cargo-used":""}" title="${f.crew.length?f.crew.length+" cargo used by crew — "+(d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0))+" free":"Cargo"}">${ico("cargo")} ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)}</span>
           <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
           <span class="cannon-tip" title="Cannons fore to aft: ${d.cannons.map(c=>c.rank+c.range).join(" ")}">${ico("cannon")}</span></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
-          return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
+          const img=window.CREW_IMGS&&window.CREW_IMGS[id];
+          return `<span class="crew-square" data-crew="${id}" title="${c.name} · ${c.pts} pts — ${c.ability} (click to remove)">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
         }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
         <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':
-          `<button data-pickcrew class="primary">+ Crew</button>`}</div>`;
+          `<button data-pickcrew class="primary" ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)<=0?'disabled title="No cargo space left"':''}>+ Crew</button>`}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
         f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });

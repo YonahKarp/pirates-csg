@@ -605,3 +605,12 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .flag-ico-sm{height:26px}
 .pts-box.sm{padding:2px 6px}.pts-box.sm b{font-size:18px}
 .fleet-ship .stat-chips{margin-top:6px}
+.cargo-used{color:#ffd94d!important}
+.pts-box.pts-crew b{color:#ffd94d}
+.crew-square{position:relative;display:inline-block;width:44px;height:44px;margin:2px;cursor:pointer;
+  border:1px solid #8a6d2f;border-radius:4px;overflow:hidden;background:#1a1208;vertical-align:top}
+.crew-square img{width:100%;height:100%;object-fit:cover;display:block}
+.crew-initial{display:flex;align-items:center;justify-content:center;height:100%;font-size:22px;color:#e8cf8f}
+.crew-badge{position:absolute;right:0;bottom:0;background:#000;color:#ffd94d;font-size:12px;
+  padding:0 4px;border-top-left-radius:4px;line-height:16px}
+button[data-pickcrew]:disabled{opacity:.45;filter:grayscale(.7);cursor:not-allowed}
