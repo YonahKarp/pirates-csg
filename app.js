@@ -1372,6 +1372,7 @@ function updateMuteBtn(){
   const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
   const b2=$("#btn-mute2"); if (b2) b2.textContent = muted ? "🔇 Music" : "🔊 Music";
   const b3=$("#btn-mute3"); if (b3) b3.textContent = muted ? "🔇 Music" : "🔊 Music";
+  const b4=$("#btn-mute4"); if (b4) b4.textContent = muted ? "🔇" : "🔊";
 }
 function toggleMute(){
   muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
@@ -2489,9 +2490,10 @@ renderBuilder=function(){
       ships:JSON.parse(JSON.stringify(fleets[0]))};
     saveTeams(); }
 };
-$("#btn-builder-burger").onclick=()=>$("#builder-menu").classList.toggle("hidden");
-$("#bm-teams").onclick=()=>{ $("#builder-menu").classList.add("hidden"); $("#builder").classList.add("hidden"); showTeams(teamsMode); };
-$("#bm-title").onclick=()=>{ $("#builder-menu").classList.add("hidden"); $("#builder").classList.add("hidden"); showTitle(); };
+$("#bm-teams").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
+$("#bm-title").onclick=()=>{ $("#builder").classList.add("hidden"); showTitle(); };
+$("#bm-rules").onclick=()=>$("#btn-rules").click();
+$("#btn-mute4").onclick=toggleMute;
 $("#fleet-name").addEventListener("input",()=>renderBuilder());
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
