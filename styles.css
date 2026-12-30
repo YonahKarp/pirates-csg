@@ -3,7 +3,7 @@
   --gold:#c9a227; --sea:#14586e; --red:#a33b2e; --panel:#f7efdb;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;font-family:Georgia,'Times New Roman',serif;color:var(--ink);background:#0d3d4f}
+html,body{margin:0;height:100%;font-family:Windlass,Georgia,'Times New Roman',serif;color:var(--ink);background:#0d3d4f}
 button{font-family:inherit;cursor:pointer;border:1px solid #8a6d3b;background:var(--parchment);
   border-radius:6px;padding:6px 12px;font-size:14px}
 button:hover:not(:disabled){background:#fff3d6}
