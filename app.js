@@ -398,9 +398,15 @@ function initPoolFilters(){
 }
 function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
-  const pool=[...CREW,...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary"),
-]
-    .filter(c=>!f.crew.includes(c.id));
+  const raw=[...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary")];
+  const byName={};
+  for (const c of raw){ (byName[c.name]=byName[c.name]||[]).push(c); }
+  const pool=Object.values(byName).map(variants=>{
+    const v=variants.find(c=>c.faction===d.faction)||variants[0];
+    const generic=CREW.find(c=>c.name===v.name);
+    return {...v, id:generic?generic.id:v.id, imgId:v.id};
+  }).filter(c=>!f.crew.includes(c.id) &&
+    !f.crew.some(id=>{const x=crewDef(id);return x&&x.name===c.name;}));
   showModal(`Crew for ${d.name}`,
     `<input id="crew-search" type="search" placeholder="Search ${pool.length} ${d.faction} crew…"
        style="width:100%;padding:8px;border:1.5px solid #b89b5e;border-radius:8px;margin-bottom:8px">
@@ -412,7 +418,7 @@ function crewPicker(p, fi){
       c.ability.toLowerCase().includes(q)).slice(0,40);
     list.innerHTML=matches.map(c=>
       `<div class="crewline" data-add="${c.id}">
-        ${window.CREW_IMGS&&window.CREW_IMGS[c.id]?`<img class="crew-img" src="${window.CREW_IMGS[c.id]}" alt="">`:""}
+        ${window.CREW_IMGS&&window.CREW_IMGS[c.imgId||c.id]?`<img class="crew-img" src="${window.CREW_IMGS[c.imgId||c.id]}" alt="">`:""}
         <span><b>${c.name}</b> · ${c.pts} pts${c.faction?" · "+c.faction:" · equipment"}<br>
         <span style="font-size:13px;opacity:.85">${c.ability.slice(0,140)}</span></span></div>`).join("")
       || "<p>No matches.</p>";
