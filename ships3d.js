@@ -121,7 +121,10 @@ window.Ships3D={
         -sh*sc, ch*cT*sc, -ch*sT*sc, 0,
         0, -sT*sc, cT*sc, 0,
         sx*DPR, sy*DPR, 0, 1]);
-      let m=mul(ortho(overlay.width,overlay.height),basis);
+      const o=I(); o[0]=2/overlay.width; o[5]=-2/overlay.height; o[10]=0.001; o[12]=-1; o[13]=1;
+      // basis is y-down; negate y rows to match ortho flip
+      basis[1]*=-1; basis[5]*=-1; basis[9]*=-1; basis[13]=overlay.height-basis[13];
+      let m=mul(o,basis);
       if(!drawShipGL(s.id,s.mastsUp,m,s.alpha)) ok=false;
     }
     return ok;
