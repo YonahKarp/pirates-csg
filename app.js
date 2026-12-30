@@ -452,7 +452,7 @@ function renderBuilder(){
     const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
     el.innerHTML = `
       <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}">
-        <span class="pts-badge">${d.pts} pts</span></div>
+        <span class="pts-badge"><b>${d.pts}</b><small>POINTS</small>${ico("flag-"+d.faction.toLowerCase(),"flag-ico")}</span></div>
       <h4>${d.name}</h4>
       <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set}</div>
       <div class="stat-chips">

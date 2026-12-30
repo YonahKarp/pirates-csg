@@ -456,3 +456,8 @@ button .stat-ico{height:22px}
 .stat-chips span.die-S,.statrow span.die-S{background:#f4f1e8}
 .stat-chips span.die-L,.statrow span.die-L{background:#d92b20}
 .die i{display:block;width:100%;height:100%}
+.pts-badge{background:#0a0a0a;color:#fff;font-family:Vollkorn,Georgia,serif;
+  display:flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid #333;border-radius:3px}
+.pts-badge b{font-size:26px;line-height:1}
+.pts-badge small{font-size:9px;letter-spacing:1px;align-self:flex-end;padding-bottom:2px}
+.flag-ico{height:26px;width:auto}
