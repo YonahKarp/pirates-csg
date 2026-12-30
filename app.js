@@ -405,7 +405,11 @@ function crewPicker(p, fi){
     const v=variants.find(c=>c.faction===d.faction)||variants[0];
     const generic=CREW.find(c=>c.name===v.name.replace(/^Silver /,""));
     return {...v, name:generic?generic.name:v.name, id:generic?generic.id:v.id, imgId:v.id};
-  }).filter(c=>!f.crew.includes(c.id) &&
+  }).sort((x,y)=>{const order=["Captain","Helmsman","Explorer","Cannoneer","Musketeer","Oarsman","Shipwright"];
+    const xi=order.indexOf(x.name), yi=order.indexOf(y.name);
+    if(xi>=0||yi>=0) return (xi<0?99:xi)-(yi<0?99:yi);
+    return x.pts-y.pts || x.name.localeCompare(y.name);})
+  .filter(c=>!f.crew.includes(c.id) &&
     !f.crew.some(id=>{const x=crewDef(id);return x&&x.name===c.name;}));
   showModal(`Crew for ${d.name}`,
     `<input id="crew-search" type="search" placeholder="Search ${pool.length} ${d.faction} crew…"
