@@ -55,8 +55,10 @@ const ico = (k,cls="stat-ico") => window.ICONS&&window.ICONS[k] ? `<img class="$
 const moveHtml = segs => segs.map(s=>s==="L"?'<span class="seg-L">L</span>':"S").join("+");
 const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 const dieHtml = c => { const n=+c[0], L=c[1]==="L";
-  const cells=Array.from({length:9},(_,i)=>`<i class="${PIPS[n].includes(i)?"pip":""}"></i>`).join("");
-  return `<span class="die ${L?"die-L":"die-S"}" title="${n}${c[1]}">${cells}</span>`; };
+  const pos=[[5,5],[15,5],[5,10],[10,10],[15,10],[5,15],[15,15]];
+  const map={1:[3],2:[0,6],3:[0,3,6],4:[0,1,5,6],5:[0,1,3,5,6],6:[0,1,2,4,5,6]};
+  const dots=map[n].map(i=>`<circle cx="${pos[i][0]}" cy="${pos[i][1]}" r="2.1" fill="${L?"#e8e2d0":"#1a1a1a"}"/>`).join("");
+  return `<svg class="die-svg" viewBox="0 0 20 20" title="${n}${c[1]}"><rect width="20" height="20" rx="3" fill="${L?"#9c1f16":"#cfc8ae"}"/>${dots}</svg>`; };
 const cannonHtml = cs => cs.map(dieHtml).join("");
 const shipDef = id => SHIPS.find(s => s.id === id);
 const ALL_CREW = CREW.concat(typeof CREW_LIBRARY!=="undefined"?CREW_LIBRARY:[]);

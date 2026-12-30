@@ -466,3 +466,4 @@ button .stat-ico{height:22px}
 .stat-chips span.die-L,.statrow span.die-L{background:#a81f16}
 .die i.pip{background:#111}
 .die-L i.pip{background:#e8e2d0}
+.die-svg{width:22px;height:22px;vertical-align:-6px;margin-right:2px;flex:none}
