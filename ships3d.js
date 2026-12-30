@@ -118,8 +118,6 @@ window.Ships3D={
       m=mul(m,scale(sc));
       m=mul(m,rotX(-25*Math.PI/180));
       m=mul(m,rotZ(30*Math.PI/180));
-      // model y is width, z up: flip y so bow matches heading
-      m=mul(m,(()=>{const f=I();f[5]=-1;return f;})());
       if(!drawShipGL(s.id,s.mastsUp,m,s.alpha)) ok=false;
     }
     return ok;
@@ -150,7 +148,6 @@ window.Ships3D={
     m=mul(m,scale(sc));
     m=mul(m,rotX(cv._el));
     m=mul(m,rotZ(cv._az));
-    m=mul(m,(()=>{const f=I();f[5]=-1;return f;})());
     const masts=data.types[id]==='one_mast'?1:parseInt({two_mast:2,three_mast:3,three_large:3,four_mast:4,five_mast:5}[data.types[id]]);
     drawShipGL(id,Array(masts).fill(true),m,1);
     gl=saveGl; if(gl) useCtx(gl);
