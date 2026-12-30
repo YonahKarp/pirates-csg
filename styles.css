@@ -589,3 +589,5 @@ select option{background:#241708;color:#f3e2b0;font-family:Windlass,Georgia,seri
 .dual input[type=range]::-webkit-slider-thumb{margin-top:-6px}
 .dual input[type=range]::-webkit-slider-thumb{margin-top:-10px}
 .dual input[type=range]::-webkit-slider-thumb{margin-top:-14px}
+.fleet-ship button[data-rm]{top:6px;left:6px;right:auto;
+  background:var(--circle-btn) center/contain no-repeat!important;border:none!important}
