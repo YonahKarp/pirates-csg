@@ -51,6 +51,9 @@ const PLAYER_NAMES = ["You", "Computer"];
 const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 
 const $ = s => document.querySelector(s);
+const ico = (k,cls="stat-ico") => window.ICONS&&window.ICONS[k] ? `<img class="${cls}" src="${window.ICONS[k]}" alt="">` : "";
+const moveHtml = segs => segs.map(s=>s==="L"?'<span class="seg-L">L</span>':"S").join("+");
+const cannonHtml = cs => cs.map(c=>c[0]+(c[1]==="L"?'<span class="seg-L">L</span>':"S")).join("-");
 const shipDef = id => SHIPS.find(s => s.id === id);
 const ALL_CREW = CREW.concat(typeof CREW_LIBRARY!=="undefined"?CREW_LIBRARY:[]);
 const KEYWORD_TIPS = {
@@ -449,9 +452,9 @@ function renderBuilder(){
       <h4>${d.name}</h4>
       <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set}</div>
       <div class="stat-chips">
-        <span title="Masts">⛵ ${d.masts}</span><span title="Cargo">📦 ${d.cargo}</span>
-        <span title="Base move">🧭 ${d.move.join("+")}</span>
-        <span title="Cannons, fore to aft">💥 ${d.cannons.join("-")}</span></div>
+        <span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
+        <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
+        <span title="Cannons, fore to aft">${ico("dice")} ${cannonHtml(d.cannons)}</span></div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
         <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;
@@ -477,8 +480,8 @@ function renderBuilder(){
           <img class="fleet-thumb" src="${shipArt(d)}" alt="${d.name}">
           <div><h4>${d.name}</h4>
           <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.pts} pts</div>
-          <div class="stat-chips"><span>⛵ ${d.masts}</span><span>📦 ${d.cargo}</span>
-            <span>🧭 ${d.move.join("+")}</span><span>💥 ${d.cannons.join("-")}</span></div></div>
+          <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo}</span>
+            <span>${ico("move")} ${moveHtml(d.move)}</span><span>${ico("dice")} ${cannonHtml(d.cannons)}</span></div></div>
           <button data-rm title="Remove ship">✕</button></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
@@ -774,8 +777,8 @@ function actionButtons(ship){
   const canRepair = !ship.actionUsed && mastsUp(ship)<def(ship).masts &&
     (hasCrew(ship,"shipwright") || fx(ship).repairAnywhere || (docked && docked.homeOf===ship.owner));
   return `<div class="actions">
-    <button id="act-move" ${canMove?"":"disabled"}>⛵ Move (${moveHtml(moveSegments(ship))})</button>
-    <button id="act-shoot" ${canShoot?"":"disabled"}>💥 Shoot${ship.captainShootPending?" (Captain)":""}</button>
+    <button id="act-move" ${canMove?"":"disabled"}>${ico("move")} Move (${moveHtml(moveSegments(ship))})</button>
+    <button id="act-shoot" ${canShoot?"":"disabled"}>${ico("cannon")} Shoot${ship.captainShootPending?" (Captain)":""}</button>
     <button id="act-explore" ${canExplore?"":"disabled"}>🧭 Explore island</button>
     <button id="act-repair" ${canRepair?"":"disabled"}>🔨 Repair mast</button>
     ${fx(ship).keywords.has("Ghost Ship") && !ship.actionUsed ?
@@ -829,8 +832,8 @@ function renderInspector(){
     <h3>${d.name} <span class="owner-tag p${ship.owner}">${PLAYER_NAMES[ship.owner]}</span></h3>
     <div class="meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.pts} pts</div>
     <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
-    <div class="statrow"><span>⛵ Move <b>${moveHtml(moveSegments(ship))}</b></span>
-      <span>📦 Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
+    <div class="statrow"><span>${ico("move")} Move <b>${moveHtml(moveSegments(ship))}</b></span>
+      <span>${ico("cargo")} Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
     <div class="masts">${d.cannons.map((c,i)=>
       `<span class="mast ${ship.mastsUp[i]?"":"lost"}">Mast ${i+1}: ${c}</span>`).join("")}</div>
@@ -1565,7 +1568,7 @@ function showRadial(plan){
     radialEl.innerHTML=`<div class="ring"></div>
       <button class="r-x" title="Cancel">✕</button>
       <button class="r-check" title="Sail">✓</button>
-      <button class="r-cannon" title="Cannons in range">💥</button>`;
+      <button class="r-cannon" title="Cannons in range">${ico("cannon")}</button>`;
     document.body.appendChild(radialEl);
     radialEl.querySelector(".r-check").onclick=()=>{ if (moveTarget) sailSegment(moveTarget); };
     radialEl.querySelector(".r-x").onclick=()=>{ const ctx=G&&G.moveCtx;
