@@ -507,13 +507,15 @@ function renderBuilder(){
       const d = shipDef(f.defId);
       const el = document.createElement("div"); el.className = "fleet-ship";
       el.style.setProperty("--faction", FACTIONS[d.faction].accent);
-      el.innerHTML = `<div class="fleet-head">
-          <img class="fleet-thumb" src="${shipArt(d)}" alt="${d.name}">
-          <div><h4>${d.name}</h4>
-          <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.pts} pts</div>
-          <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo}</span>
-            <span>${ico("move")} ${moveHtml(d.move)}</span><span>${ico("cannon")} ${cannonHtml(d.cannons)}</span></div></div>
-          <button data-rm title="Remove ship">✕</button></div>
+      el.innerHTML = `<button data-rm title="Remove ship">✕</button>
+        <div class="fleet-head">
+          <span class="card-name"><h4>${d.name}</h4></span>
+          <span class="info-i" title="${(d.ability||"No ability.").replace(/"/g,"&quot;")}">i</span>
+          <span class="pts-flag">${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}<span class="pts-box sm"><b>${d.pts}</b><small>POINTS</small></span></span>
+        </div>
+        <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
+          <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
+          <span class="cannon-tip" title="Cannons fore to aft: ${d.cannons.map(c=>c.rank+c.range).join(" ")}">${ico("cannon")}</span></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
           return `<span class="crew-chip" data-crew="${id}" title="${c.ability} (click to remove)">${c.name} ${c.pts}</span>`;
@@ -567,7 +569,8 @@ function fleetSummary(){
 }
 if (window.WOOD_TEX) document.documentElement.style.setProperty("--wood-tex",`url("${window.WOOD_TEX}")`);
 if (window.BTN_TEX) document.documentElement.style.setProperty("--btn-tex",`url("${window.BTN_TEX}")`);
-if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])document.documentElement.style.setProperty("--circle-btn",`url(${window.ICONS["circle-btn"]})`);
+if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])document.documentElement.style.setProperty("--knob", `url(${window.ICONS["knob"]})`);
+  document.documentElement.style.setProperty("--circle-btn",`url(${window.ICONS["circle-btn"]})`);
 document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
