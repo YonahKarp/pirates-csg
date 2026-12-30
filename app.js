@@ -53,7 +53,11 @@ const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 const $ = s => document.querySelector(s);
 const ico = (k,cls="stat-ico") => window.ICONS&&window.ICONS[k] ? `<img class="${cls}" src="${window.ICONS[k]}" alt="">` : "";
 const moveHtml = segs => segs.map(s=>s==="L"?'<span class="seg-L">L</span>':"S").join("+");
-const cannonHtml = cs => cs.map(c=>c[0]+(c[1]==="L"?'<span class="seg-L">L</span>':"S")).join("-");
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const dieHtml = c => { const n=+c[0], L=c[1]==="L";
+  const cells=Array.from({length:9},(_,i)=>`<i class="${PIPS[n].includes(i)?"pip":""}"></i>`).join("");
+  return `<span class="die ${L?"die-L":"die-S"}" title="${n}${c[1]}">${cells}</span>`; };
+const cannonHtml = cs => cs.map(dieHtml).join("");
 const shipDef = id => SHIPS.find(s => s.id === id);
 const ALL_CREW = CREW.concat(typeof CREW_LIBRARY!=="undefined"?CREW_LIBRARY:[]);
 const KEYWORD_TIPS = {
@@ -454,7 +458,7 @@ function renderBuilder(){
       <div class="stat-chips">
         <span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
         <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
-        <span title="Cannons, fore to aft">${ico("dice")} ${cannonHtml(d.cannons)}</span></div>
+        <span title="Cannons, fore to aft">${ico("cannon")} ${cannonHtml(d.cannons)}</span></div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
         <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓ In fleet":"+ Add to fleet"}</button></div>`;
@@ -481,7 +485,7 @@ function renderBuilder(){
           <div><h4>${d.name}</h4>
           <div class="ship-meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.pts} pts</div>
           <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo}</span>
-            <span>${ico("move")} ${moveHtml(d.move)}</span><span>${ico("dice")} ${cannonHtml(d.cannons)}</span></div></div>
+            <span>${ico("move")} ${moveHtml(d.move)}</span><span>${ico("cannon")} ${cannonHtml(d.cannons)}</span></div></div>
           <button data-rm title="Remove ship">✕</button></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
