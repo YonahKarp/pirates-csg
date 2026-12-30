@@ -47,7 +47,7 @@ function tex(id){
   if(texCache[id]) return texCache[id];
   const g=gl.g, t=g.createTexture(), img=new Image();
   texCache[id]={t,ready:false};
-  img.onload=()=>{ g.bindTexture(g.TEXTURE_2D,t);
+  img.onload=()=>{ g.bindTexture(g.TEXTURE_2D,t); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
@@ -113,7 +113,7 @@ window.Ships3D={
       const gm=data.geom[data.types[s.id]]; if(!gm){ ok=false; continue; }
       const sc=(s.len*1.3*cam.scale)/gm.ext*DPR;
       // camera tilt in screen space: ocean plane foreshortened, masts lean up-screen
-      const T=25*Math.PI/180, cT=Math.cos(T), sT=Math.sin(T);
+      const T=40*Math.PI/180, cT=Math.cos(T), sT=Math.sin(T);
       const ch=Math.cos(s.heading), sh=Math.sin(s.heading);
       // basis columns: bow x, width y, up z -> screen px (x right, y down), depth z
       const basis=new Float32Array([
