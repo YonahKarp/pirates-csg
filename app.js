@@ -461,6 +461,9 @@ function renderBuilder(){
         `No-duplicates rule: ${PLAYER_NAMES[p]} already has ${d.name}.`; return; }
       fleets[p].push({defId:d.id, crew:[]}); renderBuilder();
     });
+    const art=el.querySelector(".ship-art");
+    if (art){ art.style.cursor="grab"; art.title="Drag in 3D";
+      art.onclick=()=>showShip3D(d); }
     pool.appendChild(el);
   }
   [buildPlayer].forEach(p => {
@@ -1084,6 +1087,10 @@ function drawNow(){
   // ships (towed first)
   const ordered = [...G.ships].sort((a,b)=>(a.towedById?0:1)-(b.towedById?0:1));
   for (const ship of ordered) if (!ship.sunk) drawShip(c, ship);
+  if (window.Ships3D) Ships3D.drawOcean(canvas, cam, ordered.filter(s=>!s.sunk).map(s=>({
+    id:def(s).id, x:s.rx??s.x, y:s.ry??s.y, heading:s.rh??s.heading,
+    len:SHIP_DIMS[def(s).masts][0], mastsUp:s.mastsUp,
+    alpha:(G.phase==="play"&&s.owner===G.turn&&s.actionUsed&&!s.captainShootPending)?0.45:(s.ghost?0.55:1)})));
 }
 function drawShip(c, ship){
   const d = def(ship), [len, wid] = SHIP_DIMS[d.masts];
@@ -1105,7 +1112,8 @@ function drawShip(c, ship){
   c.rotate(ship.rh??ship.heading);
   const sprite = window.ASSET_DATA && window.ASSET_DATA["top-"+d.id+".webp"]
     ? loadImg("top-"+d.id+".webp") : null;
-  if (sprite && sprite.complete && sprite.naturalWidth){
+  if (window.Ships3D && Ships3D.ready){ /* 3d overlay draws the ship */ }
+  else if (sprite && sprite.complete && sprite.naturalWidth){
     const sw=len*1.55;
     c.drawImage(sprite,-sw/2,-sw/2,sw,sw);
   } else {
@@ -2536,3 +2544,16 @@ function aiChooseHome(){
 const _setupShipsAndTreasure=setupShipsAndTreasure;
 setupShipsAndTreasure=function(){ _setupShipsAndTreasure();
   if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,900); };
+
+function showShip3D(d){
+  let panel=$("#ship3d-panel");
+  if(!panel){
+    panel=document.createElement("div"); panel.id="ship3d-panel";
+    panel.style.cssText="position:fixed;right:12px;bottom:12px;z-index:60;background:rgba(10,30,45,.92);border:2px solid #c9a44c;border-radius:12px;padding:8px;color:#f5e3b0;text-align:center";
+    panel.innerHTML='<div id="ship3d-name" style="font-weight:bold"></div><canvas id="ship3d-cv" style="width:300px;height:220px;touch-action:none;cursor:grab"></canvas><div style="font-size:12px">drag to rotate · <a href="#" id="ship3d-x" style="color:#f5e3b0">close</a></div>';
+    document.body.appendChild(panel);
+    panel.querySelector("#ship3d-x").onclick=e=>{e.preventDefault();panel.remove();};
+  }
+  panel.querySelector("#ship3d-name").textContent=d.name;
+  if(window.Ships3D) Ships3D.preview(panel.querySelector("#ship3d-cv"), d.id);
+}
