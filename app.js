@@ -3511,7 +3511,8 @@ document.addEventListener("visibilitychange",()=>{
     if(moved){
       const h=Math.max(44,Math.min(innerHeight*0.72,startH+dy));
       side.style.height=h+"px"; side.style.maxHeight=h+"px";
-      if(typeof resize==="function") resize();
+      clearTimeout(tab._rz);
+      tab._rz=setTimeout(()=>{ if(typeof resize==="function") resize(); },140);
     }
   });
   tab.addEventListener("pointerup",()=>{
@@ -3521,6 +3522,8 @@ document.addEventListener("visibilitychange",()=>{
       side.style.height=h+"px"; side.style.maxHeight=h+"px";
       if(typeof resize==="function") resize();
     }
+    clearTimeout(tab._rz);
+    if(typeof resize==="function") resize();
     startY=0;
   });
 })();
