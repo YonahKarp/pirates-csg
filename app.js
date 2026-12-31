@@ -821,7 +821,9 @@ function actionButtons(ship){
       <div class="actions">
       ${fx(ship).rotateStern && !ctx.schoonerUsed && ctx.idx>0 ?
         `<button id="act-schooner">Rotate on stern (Schooner)</button>`:""}
-      <button id="act-done-move" class="primary">Done moving</button></div>`;
+      ${ctx.moved?`<button id="act-undo-move">Undo move</button>
+      <button id="act-done-move" class="primary">Done moving</button>`
+      :`<button id="act-cancel-move" class="primary">Cancel move</button>`}</div>`;
   }
   if (G.mode) return `<p style="font-size:13px">Finish the current action first.</p>`;
   const derelict = isDerelict(ship);
@@ -885,12 +887,17 @@ function renderInspector(){
     box.querySelectorAll("[data-pick]").forEach(el=>el.onclick=()=>{
       G.selectedId=+el.dataset.pick;
       const s=G.ships.find(x=>x.uid===G.selectedId);
-      if (s){ cam.x=s.x; cam.y=s.y; }
+      if (s){ const x0=cam.x,y0=cam.y,t0=performance.now();
+        const step=t=>{ const k=Math.min(1,(t-t0)/500), e=1-Math.pow(1-k,3);
+          cam.x=x0+(s.x-x0)*e; cam.y=y0+(s.y-y0)*e; draw();
+          if(k<1) requestAnimationFrame(step); };
+        requestAnimationFrame(step); }
       updateChrome(); draw(); });
     return;
   }
   const d = def(ship), docked = ship.dockedId ? islandById(ship.dockedId) : null;
-  box.innerHTML = `<div class="card">
+  box.innerHTML = `<div class="card insp-card">
+    <button id="insp-x" class="insp-x" title="Close">✕</button>
     <h3>${d.name}</h3>
     <div class="statrow"><span title="Base move: ${moveSegments(ship).join("+")} (S = short bar, L = long bar)">${ico("move")} <b>${moveHtml(moveSegments(ship))}</b></span>
       <span title="Cargo used ${cargoUsed(ship)} of ${d.cargo} (crew + treasure)">${ico("cargo")} <b>${cargoUsed(ship)}/${d.cargo}</b></span>
@@ -958,6 +965,12 @@ function renderInspector(){
     log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
     updateChrome(); draw(); });
   on("#act-done-move", ()=>finishMove());
+  on("#act-cancel-move", ()=>cancelMove());
+  on("#act-undo-move", ()=>{ window.__forceUndo=true; undo(); if(typeof online!=="undefined"&&online) onlineBroadcast(); });
+  on("#insp-x", ()=>{
+    if (G.mode==="move"&&G.moveCtx){ if(!G.moveCtx.moved) cancelMove(); else finishMove(); }
+    G.selectedId=null; updateChrome(); draw();
+  });
   on("#act-schooner", ()=>{ G.mode="schooner";
     hint("Schooner: click the direction her bow should swing to, rotating on her stern."); draw(); });
 }
@@ -1086,15 +1099,15 @@ function drawNow(){
       textU(c,label, isle.x, isle.y-isle.r-34);
     }
     if (isle.homeOf!==null){
-      const bx=isle.x, by=isle.y-isle.r-52;
+      const bx=isle.x, by=isle.y-isle.r-52, fs=viewFlip()?-1:1;
       c.fillStyle="rgba(20,12,4,.92)"; c.strokeStyle="#c9a24b"; c.lineWidth=3;
       c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
       const coinI=loadImg("coin-top.png");
-      if (coinI.complete) c.drawImage(coinI,bx-76,by-24,48,48);
+      if (coinI.complete) c.drawImage(coinI, fs>0?bx-76:bx+28, by-24,48,48);
       c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
-      textU(c,G.players[isle.homeOf].gold, bx+8, by+14);
+      textU(c,G.players[isle.homeOf].gold, bx+fs*8, by+fs*14);
       c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
-      textU(c,"/ 16 gold", bx+52, by+13);
+      textU(c,"/ 16 gold", bx+fs*52, by+fs*13);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
       textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
@@ -3454,7 +3467,7 @@ function turnToast(){
   updateChrome=function(){ _uc(); turnToast();
     const ub=$("#btn-undo"); if (ub&&online) ub.disabled=true; };
   const _undo=undo;
-  undo=function(){ if (online) return; return _undo(); };
+  undo=function(){ if (online&&!window.__forceUndo) return; window.__forceUndo=false; return _undo(); };
 })();
 function showToast(text,ms){
   let el=$("#turn-toast");
