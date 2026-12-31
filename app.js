@@ -596,6 +596,7 @@ document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
   G=null; setMusic("title");
+  if (typeof seaEl!=="undefined"&&seaEl) seaEl.pause();
   $("#builder").classList.add("hidden");
   $("#title").classList.remove("hidden");
 
@@ -2608,16 +2609,18 @@ function showTeams(mode){
     if (sail) sail.onclick=()=>{
       if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
       if (online){
+        online.myFleet=JSON.parse(JSON.stringify(t.ships));
+        online.myTeamName=t.name;
         if (online.myPlayer===1){
-          onlineSend({type:"fleet",ships:JSON.parse(JSON.stringify(t.ships))});
-          alert("Fleet sent. Waiting for host to start the game…");
+          onlineSend({type:"fleet",ships:online.myFleet});
+          alert("Fleet sent. The game starts as soon as both fleets are in.");
           return;
         }
-        if (!online.guestFleet){ alert("Waiting for opponent to join and send their fleet first."); return; }
-        vsComputer=false;
-        fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(online.guestFleet))];
-        fleetNames=[t.name,"Opponent"];
-        $("#teams").classList.add("hidden"); startGame(); onlineBroadcast();
+        if (!online.guestFleet){
+          alert("Team locked in. The game starts as soon as your opponent picks theirs.");
+          return;
+        }
+        onlineStartGame();
         return;
       }
       vsComputer=true;
@@ -3016,7 +3019,7 @@ function applyVolumes(){
     if (volMusic>0 && !document.hidden) musicEl.play().catch(()=>{}); else musicEl.pause(); }
   if (sfxGain) sfxGain.gain.value=volSfx;
   if (seaEl){ seaEl.volume=volSfx*0.14;
-    if (volSfx>0 && !document.hidden) seaEl.play().catch(()=>{}); else seaEl.pause(); }
+    if (volSfx>0 && !document.hidden && G) seaEl.play().catch(()=>{}); else seaEl.pause(); }
   if (masterGain) masterGain.gain.value=1;
   muted=false;
 }
@@ -3137,14 +3140,17 @@ function onlineBroadcast(){
 (function(){
   const _uc=updateChrome;
   updateChrome=function(){ _uc();
-    if (online && G && (G.turn===online.myPlayer || G.phase==="setup")) onlineBroadcast();
+    if (online && G && G.phase==="play" && G.turn===online.myPlayer && !online.applying) onlineBroadcast();
   };
 })();
 function onlineApplyState(m){
+  online.applying=true;
+  $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup");
   G=m.G; fleets=m.fleets; fleetNames=m.fleetNames;
   $("#log").innerHTML=m.log||"";
   $("#title").classList.add("hidden"); $("#teams").classList.add("hidden"); $("#builder").classList.add("hidden");
   setMusic("game"); updateChrome(); draw();
+  online.applying=false;
 }
 function onlineWire(conn){
   online.conn=conn;
@@ -3152,8 +3158,9 @@ function onlineWire(conn){
     if (m.type==="state"){ if (!(G&&G.turn===online.myPlayer&&G.phase==="play")||(G&&G.phase==="setup")) onlineApplyState(m); }
     else if (m.type==="fleet"&&online.myPlayer===0){
       online.guestFleet=m.ships;
-      log("🌐 Opponent joined with their fleet. Pick your team and Sail to start.");
+      log("🌐 Opponent picked their team."); waitStatus("Opponent picked their team.");
       onlineSend({type:"ready"});
+      if (online.myFleet && (!G||G.phase==="chooseHome")) onlineStartGame();
     }
     else if (m.type==="setup-ready"){
       online.oppReady=true;
@@ -3174,7 +3181,7 @@ async function onlineHost(){
   online={myPlayer:0,code,guestFleet:null};
   const peer=new Peer("pirates-csg-"+code);
   online.peer=peer;
-  peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>log("🌐 Opponent connected — waiting for their fleet…")); });
+  peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>{ log("🌐 Opponent connected."); waitStatus("Opponent joined — waiting for both fleets…"); }); });
   peer.on("error",e=>alert("Online error: "+e.type));
   return code;
 }
@@ -3186,7 +3193,7 @@ async function onlineJoin(code){
   peer.on("open",()=>{
     const conn=peer.connect("pirates-csg-"+code,{reliable:true});
     onlineWire(conn);
-    conn.on("open",()=>{ log("🌐 Connected to host. Pick your team and Sail to send your fleet."); showTeams("play"); });
+    conn.on("open",()=>{ log("🌐 Connected to host."); showTeams("play"); });
   });
 }
 $("#btn-title-online").onclick=async ()=>{
@@ -3197,11 +3204,11 @@ $("#btn-title-online").onclick=async ()=>{
   $("#modal").classList.remove("center-popup");
   if (choice==="host"){
     const code=await onlineHost();
-    alert("Room code: "+code+"\nShare it with your opponent, then pick your team. The game starts when you Sail after they join.");
+    showWaiting("Room code: "+code,"Share this code with your opponent. Pick your team whenever you're ready — the game starts once both fleets are in.",true);
     showTeams("play");
   } else if (choice==="join"){
     const code=(prompt("Enter room code:")||"").trim().toUpperCase();
-    if (code) onlineJoin(code);
+    if (code){ showWaiting("Joining room "+code+"…","Waiting for the host… pick your team and Sail whenever you're ready.",false); onlineJoin(code); }
   }
 };
 // Guard: only turn player acts online; disable AI
@@ -3249,3 +3256,19 @@ let mastReqSeq=0; const mastPending={};
     });
   };
 })();
+function onlineStartGame(){
+  vsComputer=false;
+  fleets=[JSON.parse(JSON.stringify(online.myFleet)),JSON.parse(JSON.stringify(online.guestFleet))];
+  fleetNames=[online.myTeamName||"Host","Opponent"];
+  $("#teams").classList.add("hidden");
+  startGame(); onlineBroadcast();
+}
+function showWaiting(title,text,host){
+  $("#modal").classList.add("center-popup");
+  $("#modal-title").textContent=title;
+  $("#modal-body").innerHTML=`<p>${text}</p><p class="fine" id="wait-status">${host?"Waiting for opponent to join…":"Waiting for host…"}</p>`;
+  $("#modal-actions").innerHTML=`<button id="wait-pick" class="primary">Pick my team</button>`;
+  $("#modal").classList.remove("hidden");
+  $("#wait-pick").onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); showTeams("play"); };
+}
+function waitStatus(t){ const el=$("#wait-status"); if (el) el.textContent=t; }
