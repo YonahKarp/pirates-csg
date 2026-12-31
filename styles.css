@@ -852,3 +852,6 @@ body.builder-open .game-menu{display:none!important}
 @media (max-width:900px){#side{overflow:visible}}
 #side.sheet-collapsed>*:not(#side-tab){display:none!important}
 #side.sheet-collapsed{padding:0!important;border-top:none!important}
+
+.mast-zone span svg{width:30px;height:30px;display:block}
+.mast-zone span{padding:3px}

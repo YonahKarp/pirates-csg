@@ -1237,6 +1237,19 @@ function drawNow(){
   fc.setTransform(DPR,0,0,DPR,0,0); fc.clearRect(0,0,W,H);
   fc.translate(W/2,H/2); if(viewFlip())fc.rotate(Math.PI); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
   drawScorePills(fc);
+  if (G.mode==="move"&&G.moveCtx&&!G.moveCtx.moved){
+    const mv=shipById(G.moveCtx.shipId);
+    if (mv){ const bp=sternPos(mv), U=viewFlip()?-1:1;
+      window.__moveX={x:bp.x-34*Math.cos(mv.heading),y:bp.y-34*Math.sin(mv.heading)-U*30};
+      fc.beginPath(); fc.arc(window.__moveX.x,window.__moveX.y,20/cam.scale,0,7);
+      fc.fillStyle="rgba(30,16,6,.92)"; fc.fill();
+      fc.strokeStyle="#c9a24b"; fc.lineWidth=3/cam.scale; fc.stroke();
+      fc.strokeStyle="#ffd76a"; fc.lineWidth=4/cam.scale; fc.lineCap="round";
+      const r=9/cam.scale, cx=window.__moveX.x, cy=window.__moveX.y;
+      fc.beginPath(); fc.moveTo(cx-r,cy-r); fc.lineTo(cx+r,cy+r);
+      fc.moveTo(cx+r,cy-r); fc.lineTo(cx-r,cy+r); fc.stroke();
+    }
+  } else window.__moveX=null;
   for (const s of G.ships) if(!s.sunk) drawShipLabel(fc,s);
   for (const [s,p,f] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p,f);
   drawNow.arcQueue=[];
@@ -1711,6 +1724,8 @@ function handleClick(p){
   }
   if (G.over) return;
   const ship = shipAt(p), isle = islandAt(p), s = sel();
+  if (G.mode==="move" && window.__moveX && Math.hypot(p.x-window.__moveX.x,p.y-window.__moveX.y)<34){
+    cancelMove(); return; }
   if (G.mode==="move"){
     const ctx=G.moveCtx, moving=shipById(ctx.shipId);
     if (!ctx.moved && ship && ship.uid===moving.uid){ cancelMove(); return; }
@@ -3396,7 +3411,7 @@ function showMastChoice(ship, standing, title, text){
       const left=n===1?38:8+ (84-16)*((n-1-i)/(n-1));
       const can=standing.includes(i);
       return can?`<div class="mast-zone" data-mast="${i}" title="Remove mast ${i+1} (${c})"
-        style="left:${left-8}%;width:16%"><span>${c}</span></div>`:"";
+        style="left:${left-8}%;width:16%"><span>${dieHtml(c)}</span></div>`:"";
     }).join("");
     $("#modal-body").innerHTML=`<p>${text}</p>
       <div class="mast3d-wrap">
@@ -3405,7 +3420,7 @@ function showMastChoice(ship, standing, title, text){
         <canvas id="mast3d-cv" width="360" height="230" style="position:relative;width:100%;height:230px;display:block"></canvas>
         ${zones}
       </div>
-      <p class="fine">Hover a mast to highlight it, click to remove it. Bow is to the right.</p>`;
+`;
     $("#modal-actions").innerHTML="";
     $("#modal").classList.remove("hidden");
     const cv=$("#mast3d-cv");
