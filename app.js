@@ -3271,7 +3271,7 @@ document.addEventListener("pointerdown",e=>{
     let nx=p.x+setupDrag.dx, ny=p.y+setupDrag.dy;
     const d=Math.hypot(nx-home.x,ny-home.y), maxD=home.r+len*0.75;
     if (d>maxD){ nx=home.x+(nx-home.x)/d*maxD; ny=home.y+(ny-home.y)/d*maxD; }
-    const minD=home.r+len/2-10;
+    const minD=home.r+len/2+8;
     if (d<minD){ const dd=Math.max(d,1); nx=home.x+(nx-home.x)/dd*minD; ny=home.y+(ny-home.y)/dd*minD; }
     const newHeading=Math.atan2(home.y-ny,home.x-nx);
     const ghost={...s,x:nx,y:ny,heading:newHeading};
@@ -3718,8 +3718,8 @@ document.addEventListener("visibilitychange",()=>{
     const dy=startY-e.clientY;
     if(Math.abs(dy)>6) moved=true;
     if(moved){
-      const h=Math.max(44,Math.min(innerHeight*0.72,startH+dy));
-      side.style.height=h+"px"; side.style.maxHeight=h+"px";
+      const h=Math.max(0,Math.min(innerHeight*0.72,startH+dy));
+      side.style.height=h+"px"; side.style.maxHeight=h+"px"; side.classList.toggle("sheet-collapsed",h<=2);
       clearTimeout(tab._rz);
       tab._rz=setTimeout(()=>{ if(typeof resize==="function") resize(); },140);
     }
@@ -3727,8 +3727,8 @@ document.addEventListener("visibilitychange",()=>{
   tab.addEventListener("pointerup",()=>{
     if(!moved){
       const cur=side.getBoundingClientRect().height;
-      const h=cur>90?44:Math.round(innerHeight*0.44);
-      side.style.height=h+"px"; side.style.maxHeight=h+"px";
+      const h=cur>90?0:Math.round(innerHeight*0.44);
+      side.style.height=h+"px"; side.style.maxHeight=h+"px"; side.classList.toggle("sheet-collapsed",h<=2);
       if(typeof resize==="function") resize();
     }
     clearTimeout(tab._rz);

@@ -848,3 +848,7 @@ body.builder-open .game-menu{display:none!important}
 .mast-zone{position:absolute;top:0;height:78%;cursor:pointer;border-radius:12px}
 .mast-zone:hover{background:radial-gradient(ellipse at center,rgba(255,170,60,.35),transparent 70%);outline:2px solid rgba(255,190,80,.8)}
 .mast-zone span{position:absolute;top:2px;left:50%;transform:translateX(-50%);background:rgba(20,12,4,.85);color:#ffd76a;border:1px solid #c9a24b;border-radius:8px;padding:1px 7px;font-weight:bold}
+
+@media (max-width:900px){#side{overflow:visible}}
+#side.sheet-collapsed>*:not(#side-tab){display:none!important}
+#side.sheet-collapsed{padding:0!important;border-top:none!important}
