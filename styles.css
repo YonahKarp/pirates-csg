@@ -766,3 +766,14 @@ body.builder-open .game-menu{display:none!important}
 .cube-face.f6 i:nth-child(1){grid-area:1/1}.cube-face.f6 i:nth-child(2){grid-area:1/3}
 .cube-face.f6 i:nth-child(3){grid-area:2/1}.cube-face.f6 i:nth-child(4){grid-area:2/3}
 .cube-face.f6 i:nth-child(5){grid-area:3/1}.cube-face.f6 i:nth-child(6){grid-area:3/3}
+.dice-row{gap:44px!important}
+.cube-S .cube-face{background:#cfc8ae;border-color:#b3a888}
+.cube-S .cube-face i{background:#191512}
+.cube-L .cube-face{background:#9c1f16;border-color:#7c1811}
+.cube-L .cube-face i{background:#f3e6c8}
+@media (max-width:900px){
+  #topbar{flex-wrap:nowrap!important}
+  #topbar .brand{font-size:15px!important;white-space:nowrap}
+  #turn-banner{font-size:13px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #btn-end-turn{margin-left:auto;padding:6px 10px!important;font-size:14px!important;white-space:nowrap}
+}

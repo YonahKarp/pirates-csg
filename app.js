@@ -2047,7 +2047,7 @@ function diceRoll(labels,title="🎲 Fire!"){
     const ov=document.createElement("div"); ov.className="overlay dice-overlay";
     ov.innerHTML=`<div class="sheet dice-sheet"><h2>${title}</h2>
       <div class="dice-row">${labels.map((l,i)=>
-        `<div class="die-wrap"><div class="cube-scene"><div class="cube" data-i="${i}">
+        `<div class="die-wrap"><div class="cube-scene"><div class="cube ${/L/.test(l)?"cube-L":"cube-S"}" data-i="${i}">
           ${[1,2,3,4,5,6].map(v=>`<div class="cube-face f${v}">${"<i></i>".repeat(v)}</div>`).join("")}
         </div></div><div class="die-label">${l}</div></div>`).join("")}</div>
       <p class="fine">Tap the dice to roll</p></div>`;
@@ -3381,10 +3381,11 @@ function turnToast(){
   const first=lastTurnSeen===null;
   lastTurnSeen=G.turn;
   if (first) return;
-  const mine=!online||G.turn===online.myPlayer;
+  const mine=online?G.turn===online.myPlayer:G.turn===0;
+  window.__toastUntil=Date.now()+2200;
   let el=$("#turn-toast");
   if (!el){ el=document.createElement("div"); el.id="turn-toast"; document.body.appendChild(el); }
-  el.textContent=mine?"⚓ Your turn!":"Opponent's turn";
+  el.textContent=mine?"⚓ Your turn!":(online?"Opponent's turn":"Computer's turn");
   el.className="show"+(mine?" mine":"");
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2200);
   if (mine) sfx("turn");
@@ -3402,3 +3403,16 @@ function showToast(text,ms){
   el.textContent=text; el.className="show";
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),ms||2000);
 }
+(function(){
+  const _ai=aiTurn;
+  aiTurn=async function(){
+    const wait=(window.__toastUntil||0)-Date.now();
+    if (wait>0) await sleep(wait);
+    return _ai();
+  };
+  const _hc=handleClick;
+  handleClick=function(p){
+    if (Date.now()<(window.__toastUntil||0)) return;
+    return _hc(p);
+  };
+})();
