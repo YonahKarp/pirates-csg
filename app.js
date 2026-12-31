@@ -896,11 +896,9 @@ function renderInspector(){
     const mine = G.ships.filter(s=>s.owner===fleetOwner && !s.sunk);
     box.innerHTML = `<div class="card"><h3>${(typeof online!=="undefined"&&online)?"Your":poss(fleetOwner)} fleet</h3>
       ${mine.map(s=>`<div class="crewline" data-pick="${s.uid}" style="cursor:pointer">
-        ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts,
-        cannons ${cannonLabel(s)}${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
+        ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
         ${s.dockedId?", docked":""}</div>`).join("")}
-      <p style="font-size:13px;opacity:.75">Click a ship on the ocean (or here) to inspect and act.
-      Measuring is always allowed: S = short bar, L = long bar.</p></div>`;
+      <p style="font-size:13px;opacity:.75">Click a ship on the ocean (or here) to inspect and act.</p></div>`;
     box.querySelectorAll("[data-pick]").forEach(el=>el.onclick=()=>{
       G.selectedId=+el.dataset.pick;
       const s=G.ships.find(x=>x.uid===G.selectedId);
@@ -1054,6 +1052,26 @@ function draw(){
   if (drawQueued) return; drawQueued=true;
   requestAnimationFrame(()=>{ drawQueued=false; drawNow(); });
 }
+function drawScorePills(c){
+  if(!G) return;
+  for (const isle of G.islands){
+    if (isle.homeOf!==null){
+      const fs=viewFlip()?-1:1;
+      const mineHome=((typeof online!=="undefined"&&online)?online.myPlayer:0)===isle.homeOf;
+      const bx=isle.x, by=isle.y+fs*(mineHome?isle.r+52:-(isle.r+52));
+      c.fillStyle="rgba(20,12,4,.92)"; c.strokeStyle="#c9a24b"; c.lineWidth=3;
+      c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
+      const coinI=loadImg("coin-top.png");
+      if (coinI.complete) c.drawImage(coinI, fs>0?bx-76:bx+28, by-24,48,48);
+      c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
+      textU(c,G.players[isle.homeOf].gold, bx+fs*8, by+fs*14);
+      c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
+      textU(c,"/ 16 gold", bx+fs*52, by+fs*13);
+      c.font="bold 21px Georgia"; c.fillStyle="#fff";
+      textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+fs*(mineHome?-(isle.r+18):isle.r+34));
+    }
+  }
+}
 function drawNow(){
   if (!canvas.width) return;
   const DPR=canvas._dpr||1, c = ctx2d, W = canvas.width/DPR, H = canvas.height/DPR;
@@ -1115,21 +1133,7 @@ function drawNow(){
       c.fillStyle="#37e06b";
       textU(c,label, isle.x, isle.y-isle.r-34);
     }
-    if (isle.homeOf!==null){
-      const fs=viewFlip()?-1:1;
-      const mineHome=((typeof online!=="undefined"&&online)?online.myPlayer:0)===isle.homeOf;
-      const bx=isle.x, by=isle.y+fs*(mineHome?isle.r+52:-(isle.r+52));
-      c.fillStyle="rgba(20,12,4,.92)"; c.strokeStyle="#c9a24b"; c.lineWidth=3;
-      c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
-      const coinI=loadImg("coin-top.png");
-      if (coinI.complete) c.drawImage(coinI, fs>0?bx-76:bx+28, by-24,48,48);
-      c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
-      textU(c,G.players[isle.homeOf].gold, bx+fs*8, by+fs*14);
-      c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
-      textU(c,"/ 16 gold", bx+fs*52, by+fs*13);
-      c.font="bold 21px Georgia"; c.fillStyle="#fff";
-      textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+fs*(mineHome?-(isle.r+18):isle.r+34));
-    } else if (isle.coins.length){
+    if (isle.homeOf===null && isle.coins.length){
       const coin = loadImg("coin-top.png");
       isle.coins.forEach((_,i)=>{
         const a=i/isle.coins.length*Math.PI*2;
@@ -1214,6 +1218,7 @@ function drawNow(){
   const fc=fx.getContext("2d");
   fc.setTransform(DPR,0,0,DPR,0,0); fc.clearRect(0,0,W,H);
   fc.translate(W/2,H/2); if(viewFlip())fc.rotate(Math.PI); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
+  drawScorePills(fc);
   for (const [s,p] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p);
   drawNow.arcQueue=[];
   drawFxAnims(fc);
@@ -1412,7 +1417,7 @@ const SFX_CLIPS = {
   board: [["board1","board2"], 0.9],
   dice: [["dice1","dice2","dice3"], 0.9],
   sail: [["sail"], 0.8],
-  dock: [["dock"], 0.9],
+  dock: [["dock"], 0.6],
   coin: [["coin"], 0.9],
   loot: [["loot"], 0.9],
   repair: [["repair"], 0.9],
@@ -1423,7 +1428,7 @@ const SFX_CLIPS = {
   click: [["click1","click2","click3"], 0.7],
   error: [["error"], 0.9],
   undo: [["undo"], 0.8],
-  turn: [["turn"], 0.85],
+  turn: [["turn"], 1.5],
   win: [["win"], 0.95],
   lose: [["lose"], 0.95],
   ghost: [["select"], 0.7],
@@ -1490,7 +1495,20 @@ document.addEventListener("click",e=>{
   const b=e.target.closest && e.target.closest("button");
   if (b && !b.disabled) sfx("click");
 });
+function duckMusic(ms){
+  if(!musicEl) return;
+  let g=null; try{ g=mediaGain(musicEl); }catch(e){}
+  const base=(typeof volMusic!=="undefined")?volMusic:0.32;
+  if(g&&AC){ const t=AC.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value,t);
+    g.gain.linearRampToValueAtTime(base*0.12,t+0.25);
+    g.gain.setValueAtTime(base*0.12,t+ms/1000);
+    g.gain.linearRampToValueAtTime(base,t+ms/1000+1.2);
+  } else { musicEl.volume=base*0.12;
+    setTimeout(()=>{ musicEl.volume=base; },ms); }
+}
 function sfx(name){
+  if(name==="win"||name==="lose") duckMusic(4200);
   if (!AC) { initAudio(); if(!AC) return; }
   if (AC.state==="suspended") AC.resume();
   if (typeof volSfx!=="undefined" && volSfx<=0) return;
@@ -2345,9 +2363,9 @@ async function sinkShip(ship, target){
     target.sunk=true; target.dockedId=null;
     (window.__sinking=window.__sinking||[]).push({id:def(target).id,x:target.x,y:target.y,
       heading:target.heading,mastsUp:[...target.mastsUp],len:SHIP_DIMS[def(target).masts][0],t0:performance.now()});
-    fxAnims.push({kind:"sinkfoam",x:target.x,y:target.y,t0:performance.now(),dur:2600});
     if (typeof online!=="undefined"&&online) onlineSend({type:"fx-sink",id:def(target).id,x:target.x,y:target.y,heading:target.heading,mastsUp:target.mastsUp,len:SHIP_DIMS[def(target).masts][0]});
-    draw();
+    { const t0=performance.now();
+      (function fade(){ draw(); if(performance.now()-t0<2600) requestAnimationFrame(fade); })(); }
     if (fx(ship).repairOnSink && mastsUp(ship)<def(ship).masts){
       ship.mastsUp[ship.mastsUp.indexOf(false)]=true;
       log(`🔨 ${def(ship).name} repairs a mast after sinking ${def(target).name}.`);
@@ -3500,7 +3518,8 @@ let mastReqSeq=0; const mastPending={};
         onlineSend({type:"mast-res",id:m.id,idx});
       } else if (m.type==="fx-sink"){
         (window.__sinking=window.__sinking||[]).push({...m,t0:performance.now()});
-        fxAnims.push({kind:"sinkfoam",x:m.x,y:m.y,t0:performance.now(),dur:2600}); draw();
+        { const t0=performance.now();
+          (function fade(){ draw(); if(performance.now()-t0<2600) requestAnimationFrame(fade); })(); }
       } else if (m.type==="fx-splinter"){
         fxAnims.push({kind:"splinter",x:m.x,y:m.y,t0:performance.now(),dur:900}); sfx("ram"); draw();
       } else if (m.type==="fx-shot"){
@@ -3596,11 +3615,10 @@ function showPopup(title,html,buttons){
 /* Turn-shift toast + ding; no undo online */
 let lastTurnSeen=null;
 function turnToast(){
-  if (!G||G.phase!=="play") return;
+  if (!G) return;
+  if (G.phase!=="play"){ lastTurnSeen=null; return; }
   if (lastTurnSeen===G.turn) return;
-  const first=lastTurnSeen===null;
   lastTurnSeen=G.turn;
-  if (first) return;
   const mine=online?G.turn===online.myPlayer:G.turn===0;
   window.__toastUntil=Date.now()+2200;
   let el=$("#turn-toast");
