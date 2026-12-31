@@ -802,7 +802,7 @@ function shotObstacles(ship,target,from,range,skipShips,mast){
   if (!skipShips){
     for (const other of G.ships){
       if (other.sunk || other.uid===ship.uid || other.uid===target.uid || dist(from,other)>range+shotShipRadius(other)) continue;
-      obstacles.push({outline:shotShipOutline(other),reason:"Blocked by "+def(other).name});
+      obstacles.push({outline:shotShipOutline(other),reason:"Blocked by ship"});
     }
   }
   if (mast>=0){
@@ -1994,12 +1994,15 @@ function drawCannonPath(c,shot){
   // Both Longship dice use the same route. Draw their line once.
   if (shot.secondDie) return;
   const {from,to}=shot, clear=canFireShot(shot), scale=cam.scale;
+  const up=viewFlip()?1:-1;
+  const controlX=(from.x+to.x)/2;
+  const controlY=(from.y+to.y)/2+up*dist(from,to)*0.28;
   c.save();
   c.lineWidth=3/scale;
-  c.strokeStyle=clear ? "#50ff8c" : "#ff635a";
+  c.strokeStyle=!shot.inRange ? "#848a91" : clear ? "#ff963c" : "#ff635a";
   c.lineCap="round";
   if (!clear) c.setLineDash([3/scale,6/scale]);
-  c.beginPath(); c.moveTo(from.x,from.y); c.lineTo(to.x,to.y); c.stroke();
+  c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(controlX,controlY,to.x,to.y); c.stroke();
   c.setLineDash([]);
   const r=5/scale;
   c.beginPath();
@@ -2012,13 +2015,14 @@ function drawCannonPath(c,shot){
   c.stroke();
   const text=[shot.previewLabel||shot.label,shot.reason || (shot.needSix ? "Needs 6" : "")].filter(Boolean).join(" · ");
   const x=from.x+(to.x-from.x)*0.62;
-  const y=from.y+(to.y-from.y)*0.62-(viewFlip()?-1:1)*(13+Math.max(0,shot.mast)*16)/scale;
+  const arcLift=(controlY-(from.y+to.y)/2)*2*0.62*0.38;
+  const y=from.y+(to.y-from.y)*0.62+arcLift+up*(13+Math.max(0,shot.mast)*16)/scale;
   c.font="bold "+(12/scale)+"px Georgia";
   c.textAlign="center"; c.textBaseline="middle";
   const width=c.measureText(text).width+12/scale;
   c.fillStyle="rgba(25,13,8,.94)";
   c.beginPath(); c.roundRect(x-width/2,y-8/scale,width,16/scale,4/scale); c.fill();
-  c.fillStyle=clear ? "#b6ffcf" : "#ffb4a9";
+  c.fillStyle=!shot.inRange ? "#c1c5ca" : clear ? "#ffd19b" : "#ffb4a9";
   textU(c,text,x,y);
   c.restore();
 }
