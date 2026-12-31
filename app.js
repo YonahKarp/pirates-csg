@@ -524,8 +524,8 @@ function renderBuilder(){
           }
           if(active&&!window.__pinching){
             const cv=art.querySelector("canvas");
-            if(cv){ cv._az=(cv._az??2.54)+(ev.clientX-last.x)*0.01;
-              cv._el=Math.max(0.1,Math.min(1.5,(cv._el??0.9)+(ev.clientY-last.y)*0.01));
+            if(cv){ cv._az=(cv._az??-0.6)+(ev.clientX-last.x)*0.01;
+              cv._el=Math.max(-1.5,Math.min(-0.1,(cv._el??-0.9)+(ev.clientY-last.y)*0.01));
               if(window.Ships3D) Ships3D.preview(cv,d.id); }
           }
           last={x:ev.clientX,y:ev.clientY};
@@ -1601,8 +1601,9 @@ canvas.addEventListener("pointermove", e=>{
   if (drag){
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if (Math.hypot(dx,dy)>6) drag.moved=true;
-    if (drag.moved && G && G.mode!=="move" && G.phase!=="setup"){
-      cam.x = drag.camX - dx/cam.scale; cam.y = drag.camY - dy/cam.scale;
+    if (drag.moved && G && G.mode!=="move" && !window.__setupDragging){
+      const s=viewFlip()?1:-1;
+      cam.x = drag.camX + s*dx/cam.scale; cam.y = drag.camY + s*dy/cam.scale;
     }
   }
   draw();
@@ -2914,7 +2915,7 @@ function inlineShip3D(art,d){
     if(!inline3D||inline3D.art!==art) return;
     const r=art.getBoundingClientRect();
     art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`;
-    const cv=art.querySelector("canvas"); cv._az=2.54; cv._el=0.9; cv._zoom=1;
+    const cv=art.querySelector("canvas"); cv._az=-0.6; cv._el=-0.9; cv._zoom=1;
     const redraw=()=>{ if(window.Ships3D) Ships3D.preview(cv,d.id); };
     cv.addEventListener("wheel",e=>{ e.preventDefault();
       cv._zoom=Math.max(0.5,Math.min(3,cv._zoom*(e.deltaY<0?1.1:0.9))); redraw();
@@ -3196,7 +3197,7 @@ document.addEventListener("pointerdown",e=>{
     const me=(typeof online!=="undefined"&&online)?online.myPlayer:0;
     let s=shipAt(p);
     if (!s) s=G.ships.filter(x=>x.owner===me).sort((x,y)=>dist(p,x)-dist(p,y))[0];
-    if (s&&s.owner===me&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
+    if (s&&s.owner===me&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; window.__setupDragging=true; if(drag)drag.moved=true; }
   });
   canvas.addEventListener("pointermove",e=>{
     if (!setupDrag) return;
@@ -3218,7 +3219,7 @@ document.addEventListener("pointerdown",e=>{
       if (!setupDrag.sentAt||now-setupDrag.sentAt>150){ setupDrag.sentAt=now; onlineBroadcast(); }
     }
   });
-  const end=()=>{ if (setupDrag&&typeof online!=="undefined"&&online) onlineBroadcast(); setupDrag=null; };
+  const end=()=>{ if (setupDrag&&typeof online!=="undefined"&&online) onlineBroadcast(); setupDrag=null; window.__setupDragging=false; };
   canvas.addEventListener("pointerup",end);
   canvas.addEventListener("pointercancel",end);
 })();
