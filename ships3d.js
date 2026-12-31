@@ -129,12 +129,12 @@ window.Ships3D={
   // builder preview: one ship, drag to rotate
   preview(cv,id){
     load(); if(!data){ setTimeout(()=>this.preview(cv,id),300); return; }
-    if(!cv._gl){ cv._gl=initGL(cv); cv._az=2.54; cv._el=-0.9;
+    if(!cv._gl){ cv._gl=initGL(cv); cv._az=2.54; cv._el=0.9;
       let drag=null;
       cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId); });
       cv.addEventListener('pointermove',e=>{ if(!drag) return;
         cv._az+=(e.clientX-drag.x)*0.01; cv._el+=(e.clientY-drag.y)*0.01;
-        cv._el=Math.max(-1.5,Math.min(-0.1,cv._el)); drag={x:e.clientX,y:e.clientY};
+        cv._el=Math.max(0.1,Math.min(1.5,cv._el)); drag={x:e.clientX,y:e.clientY};
         this.preview(cv,cv._id); });
       cv.addEventListener('pointerup',()=>drag=null);
     }

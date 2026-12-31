@@ -525,7 +525,7 @@ function renderBuilder(){
           if(active&&!window.__pinching){
             const cv=art.querySelector("canvas");
             if(cv){ cv._az=(cv._az??2.54)+(ev.clientX-last.x)*0.01;
-              cv._el=Math.max(-1.5,Math.min(-0.1,(cv._el??-0.9)+(ev.clientY-last.y)*0.01));
+              cv._el=Math.max(0.1,Math.min(1.5,(cv._el??0.9)+(ev.clientY-last.y)*0.01));
               if(window.Ships3D) Ships3D.preview(cv,d.id); }
           }
           last={x:ev.clientX,y:ev.clientY};
@@ -2901,7 +2901,7 @@ function inlineShip3D(art,d){
     if(!inline3D||inline3D.art!==art) return;
     const r=art.getBoundingClientRect();
     art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`;
-    const cv=art.querySelector("canvas"); cv._az=2.54; cv._el=-0.9; cv._zoom=1;
+    const cv=art.querySelector("canvas"); cv._az=2.54; cv._el=0.9; cv._zoom=1;
     const redraw=()=>{ if(window.Ships3D) Ships3D.preview(cv,d.id); };
     cv.addEventListener("wheel",e=>{ e.preventDefault();
       cv._zoom=Math.max(0.5,Math.min(3,cv._zoom*(e.deltaY<0?1.1:0.9))); redraw();
