@@ -1425,7 +1425,7 @@ const SFX_CLIPS = {
   sink: [["sink"], 0.95],
   select: [["select"], 0.8],
   confirm: [["confirm"], 0.8],
-  click: [["click1","click2","click3"], 0.7],
+  click: [["click1","click2"], 0.7],
   error: [["error"], 0.9],
   undo: [["undo"], 0.8],
   turn: [["turn"], 1.5],
