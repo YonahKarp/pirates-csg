@@ -1516,7 +1516,11 @@ function sfxSynth(name){
 document.addEventListener("click",e=>{
   const b=e.target.closest && e.target.closest("button");
   if (b && !b.disabled) sfx("click");
+  else if (e.target.closest("summary,select,input[type=range]")) sfx("click");
 });
+document.addEventListener("change",e=>{
+  if (e.target.matches && e.target.matches("select")) sfx("click");
+},true);
 function duckMusic(ms){
   if(!musicEl) return;
   let g=null; try{ g=mediaGain(musicEl); }catch(e){}
@@ -3335,7 +3339,7 @@ function applyVolumes(){
 (function(){
   const pop=document.createElement("div");
   pop.id="settings-pop";
-  pop.innerHTML=`<h3>⚙️ Settings</h3>
+  pop.innerHTML=`<h3><svg class="title-ico" viewBox="0 0 48 48"><g fill="#d9b45b"><circle cx="24" cy="24" r="8"/><path d="M21 4 h6 l2 8 h-10 Z M21 44 h6 l-2-8 h-2 Z M4 21 v6 l8 2 v-10 Z M44 21 v6 l-8 2 v-10 Z M10 10 l4-4 6 6-4 4 Z M38 38 l-4 4-6-6 4-4 Z M38 10 l4 4-6 6-4-4 Z M10 38 l-4-4 6-6 4 4 Z"/></g><circle cx="24" cy="24" r="4" fill="#2a1a0c"/></svg> Settings</h3>
     <label>Music <input type="range" id="vol-music" min="0" max="1" step="0.01"></label>
     <label>Sound FX <input type="range" id="vol-sfx" min="0" max="1" step="0.01"></label>
 `;
@@ -3348,7 +3352,7 @@ function applyVolumes(){
   vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes();
     const now=Date.now(); if (now-sfxTestAt>350){ sfxTestAt=now; sfx("cannon"); } };
   document.querySelectorAll("#btn-mute,#btn-mute2,#btn-mute3,#btn-mute4").forEach(b=>{
-    b.textContent=b.id==="btn-mute"||b.id==="btn-mute4"?"⚙️":"⚙️ Settings";
+    b.innerHTML=b.id==="btn-mute"||b.id==="btn-mute4"?`<svg class="title-ico" viewBox="0 0 48 48"><g fill="#d9b45b"><circle cx="24" cy="24" r="8"/><path d="M21 4 h6 l2 8 h-10 Z M21 44 h6 l-2-8 h-2 Z M4 21 v6 l8 2 v-10 Z M44 21 v6 l-8 2 v-10 Z M10 10 l4-4 6 6-4 4 Z M38 38 l-4 4-6-6 4-4 Z M38 10 l4 4-6 6-4-4 Z M10 38 l-4-4 6-6 4 4 Z"/></g><circle cx="24" cy="24" r="4" fill="#2a1a0c"/></svg>`:`<svg class="title-ico" viewBox="0 0 48 48"><g fill="#d9b45b"><circle cx="24" cy="24" r="8"/><path d="M21 4 h6 l2 8 h-10 Z M21 44 h6 l-2-8 h-2 Z M4 21 v6 l8 2 v-10 Z M44 21 v6 l-8 2 v-10 Z M10 10 l4-4 6 6-4 4 Z M38 38 l-4 4-6-6 4-4 Z M38 10 l4 4-6 6-4-4 Z M10 38 l-4-4 6-6 4 4 Z"/></g><circle cx="24" cy="24" r="4" fill="#2a1a0c"/></svg> Settings`;
     b.onclick=e=>{ e.stopPropagation(); initAudio();
       pop.style.display=pop.style.display==="none"?"flex":"none"; };
   });

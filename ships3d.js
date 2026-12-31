@@ -46,14 +46,14 @@ function geom(type){
 function tex(id){
   if(texCache[id]) return texCache[id];
   const g=gl.g, t=g.createTexture(), img=new Image();
-  texCache[id]={t,ready:false};
+  const entry={t,ready:false}; texCache[id]=entry;
   img.onload=()=>{ g.bindTexture(g.TEXTURE_2D,t); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-    texCache[id].ready=true; if(window.draw) draw(); };
+    entry.ready=true; if(window.draw) draw(); };
   img.src=data.atlases[id];
   return texCache[id];
 }

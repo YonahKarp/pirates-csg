@@ -855,3 +855,8 @@ body.builder-open .game-menu{display:none!important}
 
 .mast-zone span svg{width:30px;height:30px;display:block}
 .mast-zone span{padding:3px}
+
+.title-ico{width:30px;height:30px;vertical-align:-7px;margin-right:8px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7))}
+
+#settings-pop label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:12px}
+#settings-pop input[type=range]{width:100%;min-width:180px}
