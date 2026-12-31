@@ -625,7 +625,7 @@ function placeIslands(){
 }
 function startGame(){
   const prob = fleetProblem(0) || fleetProblem(1);
-  if (prob){ $("#builder-msg").textContent = prob; return; }
+  if (prob){ $("#builder-msg").textContent = prob; alert(prob); return; }
   G = newGameState();
   undoStack = [];
   setMusic("game"); sfx("turn");
@@ -2547,7 +2547,7 @@ const AI_FLEETS={
  2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm025",crew:["helmsman"]}],
  3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
 };
-AI_FLEETS[3]=[{defId:"sm003",crew:["captain"]},{defId:"sm018",crew:["explorer"]},{defId:"sm021",crew:["explorer"]},{defId:"sm004",crew:["explorer","helmsman"]}]; // 20+7+5+7=39 balanced
+AI_FLEETS[3]=[{defId:"sm003",crew:["captain"]},{defId:"sm018",crew:["explorer"]},{defId:"sm021",crew:["explorer"]},{defId:"sm004",crew:["explorer","oarsman"]}]; // 20+7+5+7=39 balanced
 function loadTeams(){
   try{ const t=JSON.parse(localStorage.getItem("pirates-teams-v1")||"null");
     if (Array.isArray(t)&&t.length) return t; }catch(e){}
