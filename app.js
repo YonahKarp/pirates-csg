@@ -593,7 +593,7 @@ if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])for(const r of [
 document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
 function showTitle(){
-  G=null; setMusic("select");
+  G=null; setMusic("title");
   $("#builder").classList.add("hidden");
   $("#title").classList.remove("hidden");
 
@@ -1252,7 +1252,7 @@ function drawShip(c, ship){
 /* ---------- audio: synthesized music + sfx (no audio files) ---------- */
 let AC=null, masterGain=null, musicGain=null, sfxGain=null;
 let muted = localStorage.getItem("pirates-muted")==="1";
-let musicMode = "select", musicTimer=null, musicStep=0, nextStepTime=0;
+let musicMode = "title", musicTimer=null, musicStep=0, nextStepTime=0;
 const mf = m => 440*Math.pow(2,(m-69)/12);
 function initAudio(){
   if (AC){ if (AC.state==="suspended") AC.resume(); return; }
@@ -1419,35 +1419,41 @@ function sfx(name){
   if (spec && playSample(pick(spec[0]), {rate:jitter(), gain:spec[1]})) return;
   sfxSynth(name);
 }
-/* Real recordings, streamed:
-   - Ship select / title: "Drunken Sailor" (traditional) instrumental
-     arrangement rendered for this game, embedded in music-data.js.
-   - In game: "Treasure Hunter" by TAD, CC0, via OpenGameArt. */
+/* Music (CC BY 4.0, credited on the title screen), embedded in music-data.js:
+   - Title: "The Voyage Begins" by Eric Matyas (soundimage.org)
+   - In game: "Pirates!" + "High Seas Adventures" by Eric Matyas, alternating
+   - Team builder: "Celtic Impulse" by Kevin MacLeod (incompetech.com) */
 const MUSIC_TRACKS = {
-  select: window.DRUNKEN_SAILOR || "",
-  game: "https://opengameart.org/sites/default/files/treasure_hunter.mp3",
+  title: [(window.MUSIC_DATA||{}).title || ""],
+  game: [(window.MUSIC_DATA||{}).game1 || "", (window.MUSIC_DATA||{}).game2 || ""],
+  builder: [(window.MUSIC_DATA||{}).builder || ""],
 };
+let musicIdx = 0;
 let musicEl = null;
 document.addEventListener("visibilitychange", ()=>{
   if (document.hidden){ if (musicEl) musicEl.pause(); if (seaEl) seaEl.pause(); }
   else if (!muted){ if (musicEl) musicEl.play().catch(()=>{}); startSea(); }
 });
 window.addEventListener("pagehide", ()=>{ if (musicEl) musicEl.pause(); if (seaEl) seaEl.pause(); });
+function musicSrc(){ const list=MUSIC_TRACKS[musicMode]||[]; return list[musicIdx % list.length] || ""; }
 function startMusic(){
   if (!musicEl){
     musicEl = new Audio();
-    musicEl.loop = true;
     musicEl.volume = (typeof volMusic!=="undefined") ? volMusic : 0.32;
     musicEl.preload = "auto";
+    musicEl.addEventListener("ended", ()=>{
+      musicIdx = (musicIdx+1) % (MUSIC_TRACKS[musicMode]||[1]).length;
+      musicEl.src = musicSrc();
+      if (!muted && !document.hidden) musicEl.play().catch(()=>{});
+    });
   }
-  const src = MUSIC_TRACKS[musicMode];
-  if (!musicEl.src.endsWith(src.split("/").pop())) musicEl.src = src;
+  if (musicEl.src !== musicSrc()) musicEl.src = musicSrc();
   if (!muted && !document.hidden) musicEl.play().catch(()=>{});
 }
 function setMusic(mode){
   if (musicMode===mode) return;
-  musicMode=mode;
-  if (musicEl){ musicEl.src = MUSIC_TRACKS[mode]; if (!muted) musicEl.play().catch(()=>{}); }
+  musicMode=mode; musicIdx=0;
+  if (musicEl){ musicEl.src = musicSrc(); if (!muted) musicEl.play().catch(()=>{}); }
 }
 function updateMuteBtn(){
   const b=$("#btn-mute"); if (b) b.textContent = muted ? "🔇" : "🔊";
@@ -1517,7 +1523,7 @@ canvas.addEventListener("pointermove", e=>{
   if (drag){
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if (Math.hypot(dx,dy)>6) drag.moved=true;
-    if (drag.moved && G && G.mode!=="move"){
+    if (drag.moved && G && G.mode!=="move" && G.phase!=="setup"){
       cam.x = drag.camX - dx/cam.scale; cam.y = drag.camY - dy/cam.scale;
     }
   }
@@ -1588,6 +1594,7 @@ function selectShip(ship){
   else { updateChrome(); draw(); }
 }
 function handleClick(p){
+  if (G.phase==="setup") return;
   if (G.phase==="chooseHome"){
     const isle = islandAt(p); if (isle) chooseHome(isle);
     return;
@@ -2468,7 +2475,7 @@ const mute2=$("#btn-mute2"); if (mute2) mute2.onclick = toggleMute;
 const mute3=$("#btn-mute3"); if (mute3) mute3.onclick = toggleMute;
 $("#btn-title-builder").onclick = ()=>{
   $("#title").classList.add("hidden");
-  $("#builder").classList.remove("hidden");
+  $("#builder").classList.remove("hidden"); setMusic("builder");
   renderBuilder();
 };
 
@@ -2476,7 +2483,7 @@ $("#btn-title-play").onclick = ()=>{
   const problem = fleetProblem(0) || fleetProblem(1);
   if (problem){
     $("#title").classList.add("hidden");
-    $("#builder").classList.remove("hidden");
+    $("#builder").classList.remove("hidden"); setMusic("builder");
     renderBuilder();
     return;
   }
@@ -2584,7 +2591,7 @@ function editTeam(i){
   editTeamIdx=i; buildPlayer=0;
   fleets[0]=JSON.parse(JSON.stringify(teams[i].ships));
   fleetNames[0]=teams[i].name;
-  $("#teams").classList.add("hidden"); $("#builder").classList.remove("hidden");
+  $("#teams").classList.add("hidden"); $("#builder").classList.remove("hidden"); setMusic("builder");
   renderBuilder();
 }
 $("#btn-new-team").onclick=()=>{
@@ -2914,8 +2921,11 @@ document.addEventListener("pointerdown",e=>{
     const d=Math.hypot(nx-home.x,ny-home.y), maxD=home.r+len*0.75;
     if (d>maxD){ nx=home.x+(nx-home.x)/d*maxD; ny=home.y+(ny-home.y)/d*maxD; }
     if (d<home.r*0.55){ const dd=Math.max(d,1); nx=home.x+(nx-home.x)/dd*home.r*0.55; ny=home.y+(ny-home.y)/dd*home.r*0.55; }
+    const newHeading=Math.atan2(home.y-ny,home.x-nx);
+    const ghost={...s,x:nx,y:ny,heading:newHeading};
+    if (G.ships.some(o=>o!==s&&!o.sunk&&shipsTouch(ghost,o))) return;
     s.x=nx; s.y=ny;
-    s.heading=Math.atan2(home.y-ny,home.x-nx);
+    s.heading=newHeading;
     s.dockedId=home.id; s.dockedAtTurnStart=home.id;
     draw();
   });
@@ -2948,7 +2958,9 @@ function applyVolumes(){
   const vm=pop.querySelector("#vol-music"), vs=pop.querySelector("#vol-sfx");
   vm.value=volMusic; vs.value=volSfx;
   vm.oninput=()=>{ volMusic=+vm.value; localStorage.setItem("pirates-vol-music",volMusic); applyVolumes(); };
-  vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes(); sfx("cannon"); };
+  let sfxTestAt=0;
+  vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes();
+    const now=Date.now(); if (now-sfxTestAt>350){ sfxTestAt=now; sfx("cannon"); } };
   pop.querySelector("#settings-close").onclick=()=>pop.style.display="none";
   document.querySelectorAll("#btn-mute,#btn-mute2,#btn-mute3,#btn-mute4").forEach(b=>{
     b.textContent=b.id==="btn-mute"||b.id==="btn-mute4"?"⚙️":"⚙️ Settings";
