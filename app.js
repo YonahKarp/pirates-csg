@@ -1175,7 +1175,7 @@ function drawNow(){
       c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
       textU(c,"💥 attack "+def(over).name, over.x, over.y-owid/2-34);
-      (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading}]);
+      (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading},over]);
     }
   }
   if (G.mode==="shoot" && s && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
@@ -1238,7 +1238,7 @@ function drawNow(){
   fc.translate(W/2,H/2); if(viewFlip())fc.rotate(Math.PI); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
   drawScorePills(fc);
   for (const s of G.ships) if(!s.sunk) drawShipLabel(fc,s);
-  for (const [s,p] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p);
+  for (const [s,p,f] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p,f);
   drawNow.arcQueue=[];
   drawFxAnims(fc);
 }
@@ -1812,10 +1812,10 @@ function showRadial(plan){ hideRadial(); return;
     radialEl.style.left=(sx-rad)+"px"; radialEl.style.top=(sy-rad)+"px";
     radialEl.style.width=radialEl.style.height=(rad*2)+"px"; }
 }
-function drawCannonPreview(c, ship, plan){
+function drawCannonPreview(c, ship, plan, onlyFoe){
   const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
   for (const foe of G.ships){
-    if (foe.owner===ship.owner || foe.sunk) continue;
+    if (foe.owner===ship.owner || foe.sunk || (onlyFoe&&foe!==onlyFoe)) continue;
     const shots=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked);
     if (!shots.length) continue;
     const [flen,fwid]=SHIP_DIMS[def(foe).masts];
@@ -1823,7 +1823,7 @@ function drawCannonPreview(c, ship, plan){
     c.beginPath(); c.ellipse(foe.x,foe.y,flen/2+14,fwid/2+14,foe.heading,0,7); c.stroke();
     for (const s of shots){
       const from=s.mast>=0?mastPos(ghost,s.mast):{x:ghost.x,y:ghost.y};
-      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
+      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
       c.strokeStyle="rgba(255,150,60,.9)"; c.lineWidth=3.5/cam.scale;
       c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
       const ang=Math.atan2(foe.y-my,foe.x-mx);
@@ -2184,7 +2184,7 @@ function diceRoll(labels,title="🎲 Fire!"){
       setTimeout(()=>{
         dice.forEach((d,i)=>{ d.style.transform=ROT[values[i]]; });
         setTimeout(()=>{
-          if (title.includes("Fire")){
+          if (title.includes("Fire")||title.includes("firing at")){
             ov.querySelector(".fine").textContent="Firing…";
             window.__diceOverlay={
               mark(results){ [...ov.querySelectorAll(".die-wrap")].forEach((w,i)=>{
@@ -2234,7 +2234,7 @@ async function resolveShoot(ship, target){
     rolls.push(`${s.label}: 🎲${r}${bonus?"+"+bonus:""}${s.needSix?" (needs 6)":""} ${hit?"💥 HIT":"miss"}`);
     return hit;
   };
-  const diceValues = await diceRoll(firing.map(s=>s.label));
+  const diceValues = await diceRoll(firing.map(s=>s.label), `${def(ship).name} firing at ${def(target).name}!`);
   const shotResults=[];
   let diceIdx=0; const origD6=d6;
   // rollShot uses d6(); feed it the shown dice in order
@@ -3366,7 +3366,7 @@ document.addEventListener("mouseover",e=>{
       if (foe.owner===ship.owner||foe.sunk) continue;
       const shot=cannonShots(ship,foe).find(s=>s.mast===hoverMast.mast&&s.inRange&&!s.blocked);
       if (!shot) continue;
-      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
+      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
       c.strokeStyle="rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
       c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
       const ang=Math.atan2(foe.y-my,foe.x-mx);
