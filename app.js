@@ -2780,7 +2780,8 @@ async function aiTurn(){
 async function aiAct(ship){
   if (ship.actionUsed) return;
   // explore
-  if (canExploreShip(ship)&&cargoFree(ship)>0){
+  if (canExploreShip(ship)&&cargoFree(ship)>0 &&
+      (aiLevel!==3 || islandById(ship.dockedId).coins.length)){
     const isle=islandById(ship.dockedId);
     ship.actionUsed=true;
     if (!isle.exploredBy.includes(1)) isle.exploredBy.push(1);
@@ -2835,13 +2836,19 @@ async function aiAct(ship){
     const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
     const bow=bowPos(ship);
     let aim={x:target.x,y:target.y};
+    let stopAtTarget=false;
+    const compareDock=aiLevel===3 && !ship.ghost && !def(ship).creature &&
+      (target.homeOf===null || target.homeOf===ship.owner);
     if (aiLevel===1) aim={x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
     else {
       // score candidate headings by where sailPlan actually ends up
-      let bestAim=aim,bestScore=-1e9;
-      for (let k=0;k<24;k++){
-        const ang=ship.heading+(k/24)*Math.PI*2;
-        const cand={x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
+      let bestAim=aim,bestScore=-1e9,bestPlan=null,dockAim=null,dockPlan=null,dockScore=-Infinity;
+      for (let k=0;k<(compareDock?25:24);k++){
+        const direct=k===24;
+        const ang=direct?Math.atan2(target.y-bow.y,target.x-bow.x):ship.heading+(k/24)*Math.PI*2;
+        const length=direct?Math.max(8,dist(bow,target)-target.r-8):0;
+        const cand=direct?{x:bow.x+Math.cos(ang)*length,y:bow.y+Math.sin(ang)*length}:
+          {x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
         const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
         const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
         let sc=-dist(plan,target)*1.0;
@@ -2856,13 +2863,22 @@ async function aiAct(ship){
           if (bowTouchesShip(ghost,foe)) sc+=mastsUp(ship)>mastsUp(foe)?120:-80;
         }
         if (aiLevel===2) sc+=Math.random()*60;
-        if (sc>bestScore){bestScore=sc;bestAim=cand;}
+        if (!direct && sc>bestScore){bestScore=sc;bestAim=cand;bestPlan=plan;}
+        if (compareDock && sc>dockScore && bowTouchesIsland(ghost,target)){
+          dockScore=sc;dockPlan=plan;dockAim=cand;
+        }
       }
       aim=bestAim;
+      const segmentsAfter=G.moveCtx.segments.length-G.moveCtx.idx-1;
+      if (dockPlan && bestPlan && !((bestPlan.hit || !segmentsAfter) &&
+          bowTouchesIsland({...ship,x:bestPlan.x,y:bestPlan.y,heading:bestPlan.heading},target))){
+        aim=dockAim; stopAtTarget=true;
+      }
     }
     moveTarget=aim;
     const before={x:ship.x,y:ship.y};
     await sailSegment(aim);
+    if (stopAtTarget && G.mode==="move" && bowTouchesIsland(ship,target)) await finishMove();
     if (ship.x===before.x&&ship.y===before.y) break;
     draw();
   }
