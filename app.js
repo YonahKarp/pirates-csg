@@ -2718,3 +2718,34 @@ async function animateShot(ship,target,shot,hit){
   draw();
   await sleep(300);
 }
+
+/* Persist in-progress game vs computer */
+const SAVE_KEY="pirates-game-v1";
+function saveGame(){
+  try{
+    if (G && !G.over && (G.phase==="play"||G.phase==="chooseHome"))
+      localStorage.setItem(SAVE_KEY, JSON.stringify({G, aiLevel, log:$("#log").innerHTML, cam}));
+    else if (!G || G.over) localStorage.removeItem(SAVE_KEY);
+  }catch(e){}
+}
+const _updChrome2=updateChrome;
+updateChrome=function(){ _updChrome2(); saveGame(); };
+function restoreGame(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY); if(!raw) return false;
+    const s=JSON.parse(raw); if(!s.G||s.G.over) return false;
+    G=s.G; aiLevel=s.aiLevel||1;
+    G.mode=null; G.moveCtx=null; G.selectedId=null;
+    if (s.cam) Object.assign(cam,s.cam);
+    $("#title").classList.add("hidden");
+    $("#builder").classList.add("hidden");
+    $("#log").innerHTML=s.log||"";
+    setMusic("game");
+    log("💾 Restored your game in progress.");
+    updateChrome(); draw();
+    if (G.phase==="chooseHome" && G.chooseFor===1) setTimeout(()=>aiChooseHome(),900);
+    else if (G.phase==="play" && G.turn===1) setTimeout(aiTurn,600);
+    return true;
+  }catch(e){ return false; }
+}
+if (!restoreGame()) showTitle();
