@@ -1844,11 +1844,11 @@ function drawCannonPreview(c, ship, plan, onlyFoe){
     for (const s of shots){
       const from=s.mast>=0?mastPos(ghost,s.mast):{x:ghost.x,y:ghost.y};
       const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
-      c.strokeStyle=s.blocked?"rgba(180,180,180,.65)":"rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
+      c.strokeStyle=s.blocked?"rgba(255,90,70,.75)":"rgba(80,255,140,.95)"; c.lineWidth=4/cam.scale;
       if(s.blocked)c.setLineDash([8,7]);
       c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke(); c.setLineDash([]);
       const ang=Math.atan2(foe.y-my,foe.x-mx);
-      c.fillStyle="#ff963c"; c.beginPath();
+      c.fillStyle=s.blocked?"#ff5a46":"#50ff8c"; c.beginPath();
       c.moveTo(foe.x,foe.y);
       c.lineTo(foe.x-Math.cos(ang-0.45)*22,foe.y-Math.sin(ang-0.45)*22);
       c.lineTo(foe.x-Math.cos(ang+0.45)*22,foe.y-Math.sin(ang+0.45)*22);
@@ -3400,7 +3400,7 @@ document.addEventListener("mouseover",e=>{
       c.strokeStyle="rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
       c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
       const ang=Math.atan2(foe.y-my,foe.x-mx);
-      c.fillStyle="#ff963c"; c.beginPath();
+      c.fillStyle=s.blocked?"#ff5a46":"#50ff8c"; c.beginPath();
       c.moveTo(foe.x,foe.y);
       c.lineTo(foe.x-Math.cos(ang-0.45)*24,foe.y-Math.sin(ang-0.45)*24);
       c.lineTo(foe.x-Math.cos(ang+0.45)*24,foe.y-Math.sin(ang+0.45)*24);
