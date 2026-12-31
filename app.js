@@ -2515,6 +2515,8 @@ function endTurn(){
   for (const s of G.ships) s.captainShootPending=false;
   G.turn = 1-G.turn;
   if (G.turn===G.firstPlayer) G.turnNum++;
+  { const mySeat=(typeof online!=="undefined"&&online)?online.myPlayer:0;
+    if (G.turn===mySeat && G.phase==="play") sfx("turn"); }
   for (const s of G.ships){
     if (s.owner!==G.turn) continue;
     s.actionUsed=false; s.cannoneerUsed=false; s.crewKillUsed=false;
@@ -3606,7 +3608,7 @@ function turnToast(){
   el.textContent=mine?"⚓ Your turn!":(online?"Opponent's turn":"Computer's turn");
   el.className="show"+(mine?" mine":"");
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2200);
-  if (mine) sfx("turn");
+  /* bell rings in endTurn, where the flip happens */
 }
 (function(){
   const _uc=updateChrome;
