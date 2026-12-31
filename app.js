@@ -52,7 +52,7 @@ const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 
 const $ = s => document.querySelector(s);
 const ico = (k,cls="stat-ico") => window.ICONS&&window.ICONS[k] ? `<img class="${cls}" src="${window.ICONS[k]}" alt="">` : "";
-const moveHtml = segs => segs.map(s=>s==="L"?'<span class="seg-L">L</span>':"S").join("+");
+const moveHtml = segs => segs.map(s=>s==="L"?'<span class="seg-L">L</span>':"S").join('<span class="plus">+</span>');
 const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 const dieHtml = c => { const n=+c[0], L=c[1]==="L";
   const pos=[[5,5],[15,5],[5,10],[10,10],[15,10],[5,15],[15,15]];
@@ -383,7 +383,7 @@ function fleetProblem(p){
   }
   return null;
 }
-const poolFilter = { q:"", faction:"", moveMin:0, moveMax:5, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25 };
+const poolFilter = { q:"", faction:"", moveMin:0, moveMax:5, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25, cargoMin:1, cargoMax:8 };
 function initPoolFilters(){
   const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
@@ -403,6 +403,7 @@ function initPoolFilters(){
       clearTimeout(dual._t); dual._t=setTimeout(renderBuilder,180); };
     mn.addEventListener("input",upd); mx.addEventListener("input",upd); };
   dual("#masts-min","#masts-max","#masts-val","mastsMin","mastsMax");
+  dual("#cargo-min","#cargo-max","#cargo-val","cargoMin","cargoMax");
   dual("#pts-min","#pts-max","#pts-val","ptsMin","ptsMax");
   dual("#move-min","#move-max","#move-val","moveMin","moveMax");
   const mv=$("#move-val"); const MOVE_STEPS=["S","L","S + S","S + L","S + S + S","L + L"];
@@ -457,12 +458,13 @@ let fleetNames=[null,null];
 function renderBuilder(){
   initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
-  let matches = SHIPS.filter(d =>
+  let matches = SHIPS.filter(d => !fleets[buildPlayer].some(s=>s.defId===d.id) &&
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
     (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
     ((()=>{const k=d.move.slice().sort().join("+");
       const idx={"S":0,"L":1,"S+S":2,"L+S":3,"S+S+S":4,"L+L":5}[k];
       return idx===undefined || (idx>=poolFilter.moveMin && idx<=poolFilter.moveMax);})()) &&
+    (d.cargo>=poolFilter.cargoMin && d.cargo<=poolFilter.cargoMax) &&
     (d.pts>=poolFilter.ptsMin && d.pts<=poolFilter.ptsMax) &&
     (!poolFilter.q || d.name.toLowerCase().includes(poolFilter.q) ||
       (d.ability||"").toLowerCase().includes(poolFilter.q) ||
@@ -477,8 +479,9 @@ function renderBuilder(){
   const pc=$("#pool-count");
   if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>200?", showing 200 — search to narrow":""})`;
   for (const d of shown){
-    const el = document.createElement("div"); el.className = "pool-ship";
+    const el = document.createElement("div"); el.className = "pool-ship rarity-"+(d.rarity||"Common").toLowerCase();
     el.style.setProperty("--faction", FACTIONS[d.faction].accent);
+      el.style.setProperty("--ship-bg", `url(${shipArt(d)})`);
     const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
     el.innerHTML = `
       <div class="card-head">
@@ -509,17 +512,17 @@ function renderBuilder(){
     col.innerHTML = `<h2><span class="pts ${pts>40?"over":""}">${pts} / 40 pts</span></h2>`;
     fleets[p].forEach((f, fi) => {
       const d = shipDef(f.defId);
-      const el = document.createElement("div"); el.className = "fleet-ship";
+      const el = document.createElement("div"); el.className = "fleet-ship rarity-"+(d.rarity||"Common").toLowerCase();
       el.style.setProperty("--faction", FACTIONS[d.faction].accent);
-      el.innerHTML = `<button data-rm title="Remove ship">✕</button>
-        <div class="fleet-head">
+      el.style.setProperty("--ship-bg", `url(${shipArt(d)})`);
+      el.innerHTML = `<div class="fleet-head">
+          <span class="pts-flag"><span class="pts-box sm ${f.crew.length?"pts-crew":""}" title="${d.name} ${d.pts} pts${f.crew.map(id=>{const c=crewDef(id);return "\n"+c.name+" "+c.pts+" pts";}).join("")}\nTotal ${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)} pts"><b>${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)}</b><small>pts</small></span>${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}</span>
           <span class="card-name"><h4>${d.name}</h4></span>
-          <span class="info-i" title="${(d.ability||"No ability.").replace(/"/g,"&quot;")}">i</span>
-          <span class="pts-flag">${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}<span class="pts-box sm ${f.crew.length?"pts-crew":""}" title="${d.name} ${d.pts} pts${f.crew.map(id=>{const c=crewDef(id);return "\n"+c.name+" "+c.pts+" pts";}).join("")}\nTotal ${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)} pts"><b>${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)}</b><small>POINTS</small></span></span>
+          <button data-rm title="Remove ship">✕</button>
         </div>
         <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span class="${f.crew.length?"cargo-used":""}" title="${f.crew.length?f.crew.length+" cargo used by crew — "+(d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0))+" free":"Cargo"}">${ico("cargo")} ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)}</span>
           <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
-          <span class="cannon-tip" title="Cannons fore to aft: ${d.cannons.map(c=>c.rank+c.range).join(" ")}">${ico("cannon")}</span></div>
+          <span class="cannon-tip" data-cannons="${d.cannons.join(",")}">${ico("cannon")}</span><span class="info-i" title="${(d.ability||'No ability.').replace(/"/g,'&quot;')}">i</span></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
           const img=window.CREW_IMGS&&window.CREW_IMGS[id];
@@ -574,7 +577,8 @@ function fleetSummary(){
 }
 if (window.WOOD_TEX) document.documentElement.style.setProperty("--wood-tex",`url("${window.WOOD_TEX}")`);
 if (window.BTN_TEX) document.documentElement.style.setProperty("--btn-tex",`url("${window.BTN_TEX}")`);
-if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])document.documentElement.style.setProperty("--knob", `url(${window.ICONS["knob"]})`);
+if (window.SEA_TEX) if(window.ICONS&&window.ICONS["circle-btn"])for(const r of ["common","uncommon","rare"]) document.documentElement.style.setProperty("--frame-"+r, `url(${window.ICONS["frame-"+r]})`);
+  document.documentElement.style.setProperty("--knob", `url(${window.ICONS["knob"]})`);
   document.documentElement.style.setProperty("--circle-btn",`url(${window.ICONS["circle-btn"]})`);
 document.documentElement.style.setProperty("--sea-tex",`url("${window.SEA_TEX}")`);
 if (window.LOGO_IMG){ const li=document.querySelector("#title-logo"); if (li) li.src=window.LOGO_IMG; }
@@ -696,7 +700,7 @@ function shipTouchesIsland(ship, isle){
   // Hull centreline vs island edge: a docked ship's bow touches the edge,
   // and she must be able to sail away from it.
   const [a,b] = hullSeg(ship);
-  return segPointDist(isle, a, b) < isle.r + 2;
+  return segPointDist(isle, a, b) < isle.r - 18;
 }
 function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + 14; }
 // Canon turning: the movement bar is placed at the bow and may be angled any
@@ -867,19 +871,17 @@ function renderInspector(){
   }
   const d = def(ship), docked = ship.dockedId ? islandById(ship.dockedId) : null;
   box.innerHTML = `<div class="card">
-    <h3>${d.name} <span class="owner-tag p${ship.owner}">${PLAYER_NAMES[ship.owner]}</span></h3>
-    <div class="meta">${FACTIONS[d.faction].flag} ${d.faction} · ${d.set} · ${d.pts} pts</div>
-    <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
-    <div class="statrow"><span>${ico("move")} Move <b>${moveHtml(moveSegments(ship))}</b></span>
-      <span>${ico("cargo")} Cargo <b>${cargoUsed(ship)}/${d.cargo}</b></span>
+    <h3>${d.name}</h3>
+    <div class="statrow"><span>${ico("move")} <b>${moveHtml(moveSegments(ship))}</b></span>
+      <span>${ico("cargo")} <b>${cargoUsed(ship)}/${d.cargo}</b></span>
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
-    <div class="masts">${d.cannons.map((c,i)=>
-      `<span class="mast ${ship.mastsUp[i]?"":"lost"}">Mast ${i+1}: ${c}</span>`).join("")}</div>
+    <div class="masts">${ico("cannon")}${d.cannons.map((c,i)=>
+      `<span class="mast-die ${ship.mastsUp[i]?"":"lost"}" title="Mast ${i+1}: ${c}${ship.mastsUp[i]?"":" (lost)"}">${dieHtml(c)}</span>`).join("")}</div>
     ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
     ${ship.crew.length?`<div>${ship.crew.map(id=>{const c=crewDef(id);
       return `<div class="crewline"><img src="${crewImg(d.faction,id)}" alt=""
         style="width:34px;vertical-align:middle;border-radius:4px">
-        <b>${c.name}</b> (${c.pts} pts) — ${kwTip(c.ability)}</div>`;}).join("")}</div>`:
+        <b>${c.name}</b> (${c.pts} pts) <span class="info-i" title="${c.name} — ${c.ability.replace(/"/g,"&quot;")}">i</span></div>`;}).join("")}</div>`:
       '<div class="crewline" style="opacity:.65">No crew aboard.</div>'}
     ${docked?`<div class="cargoline">⚓ Docked at ${docked.homeOf===null?"a wild island":
       docked.homeOf===ship.owner?"her home island":"an enemy home island"}.</div>`:""}
@@ -1089,6 +1091,7 @@ function drawNow(){
       c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
       c.fillText("💥 attack "+def(over).name, over.x, over.y-owid/2-34);
+      drawCannonPreview(c,s,{x:s.x,y:s.y,heading:s.heading});
     }
   }
   if (G.mode==="shoot" && s){
@@ -1109,7 +1112,7 @@ function drawNow(){
       c.beginPath(); c.moveTo(bow.x,bow.y);
       c.arc(bow.x,bow.y,SEG_LEN[seg],ship.heading-maxTurn(ship),ship.heading+maxTurn(ship));
       c.closePath(); c.fill();
-      const plan=sailPlan(ship,seg,moveTarget||mouseWorld);
+      const plan=sailPlan(ship,seg,mouseWorld||moveTarget);
       if (plan){
         const dx=plan.nb.x-bow.x, dy=plan.nb.y-bow.y;
         c.strokeStyle = plan.hit ? "#ffb27a" : "#ffe9a8"; c.lineWidth=4/cam.scale; c.setLineDash([12,8]);
@@ -1120,8 +1123,8 @@ function drawNow(){
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
         c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
-        if (moveTarget){ showRadial(plan); if (cannonPreview) drawCannonPreview(c,ship,plan); }
-        else hideRadial();
+        drawCannonPreview(c,ship,plan);
+        hideRadial();
       }
     }
   }
@@ -1537,7 +1540,7 @@ function handleClick(p){
         G.ships.some(x=>x.owner===G.turn && x.dockedId===isle.id))){
       cancelMove(); lootIsland(isle); return;
     }
-    moveTarget=p; cannonPreview=false; draw(); return;
+    sailSegment(p); return;
   }
   if (G.mode==="schooner"){ schoonerRotate(p); return; }
   if (G.mode==="shoot"){
@@ -1601,7 +1604,7 @@ function startMoveChips(){ /* rebind after re-render */
 
 let radialEl=null;
 function hideRadial(){ if (radialEl) radialEl.style.display="none"; }
-function showRadial(plan){
+function showRadial(plan){ hideRadial(); return;
   if (!radialEl){
     radialEl=document.createElement("div"); radialEl.className="radial";
     radialEl.innerHTML=`<div class="ring"></div>
@@ -2270,7 +2273,7 @@ function checkWin(){
     const [g0,g1]=[G.players[0].gold,G.players[1].gold];
     if (g0!==g1) return endGame(g0>g1?0:1,
       `The game ends. Gold home: ${PLAYER_NAMES[0]} ${g0}, ${PLAYER_NAMES[1]} ${g1}.`);
-    const units=p=>G.ships.filter(s=>s.owner===p&&!s.sunk).length;
+    const units=p=>G.ships.filter(s=>s.owner===p&&!s.sunk&&mastsUp(s)>0).length;
     return endGame(units(0)>=units(1)?0:1,
       `Gold is tied ${g0}–${g1}; tiebreak is most units remaining (${units(0)} vs ${units(1)}).`);
   }
@@ -2600,3 +2603,70 @@ function showShip3D(d){
   panel.querySelector("#ship3d-name").textContent=d.name;
   if(window.Ships3D) Ships3D.preview(panel.querySelector("#ship3d-cv"), d.id);
 }
+
+/* themed tooltip replacing native title */
+(function(){
+  const tip=document.createElement("div"); tip.id="tooltip"; document.body.appendChild(tip);
+  let cur=null;
+  function place(e){
+    const pad=12, r=tip.getBoundingClientRect();
+    let x=(e.clientX??innerWidth/2)+14, y=(e.clientY??innerHeight/2)+16;
+    if(x+r.width>innerWidth-pad) x=innerWidth-r.width-pad;
+    if(y+r.height>innerHeight-pad) y=y-r.height-28;
+    tip.style.left=x+"px"; tip.style.top=y+"px";
+  }
+  function show(el,e){
+    const t=el.getAttribute("title")||el.dataset.tip;
+    const th=el.dataset.cannons?("Cannons fore to aft<br>"+cannonHtml(el.dataset.cannons.split(","))):el.dataset.tipHtml;
+    if(!t&&!th) return;
+    if(t){ el.dataset.tip=t; el.removeAttribute("title"); }
+    if(th) tip.innerHTML=th; else tip.textContent=t; tip.classList.add("show"); cur=el; place(e);
+  }
+  function hide(){ tip.classList.remove("show"); cur=null; }
+  document.addEventListener("mouseover",e=>{
+    const el=e.target.closest("[title],[data-tip],[data-tip-html],[data-cannons]");
+    if(el&&el!==cur) show(el,e); else if(!el) hide();
+  });
+  document.addEventListener("mousemove",e=>{ if(cur) place(e); });
+  document.addEventListener("mouseout",e=>{
+    if(cur&&!cur.contains(e.relatedTarget)) hide();
+  });
+  document.addEventListener("click",e=>{
+    const el=e.target.closest("[title],[data-tip],[data-tip-html],[data-cannons]");
+    if(el&&(el.classList.contains("info-i")||el.classList.contains("cannon-tip")||el.classList.contains("cargo-used"))){
+      if(cur===el&&tip.classList.contains("show")) hide(); else show(el,e);
+    } else hide();
+  });
+  addEventListener("scroll",hide,true);
+})();
+
+new MutationObserver(()=>document.body.classList.toggle("builder-open",!$("#builder").classList.contains("hidden")))
+  .observe($("#builder"),{attributes:true,attributeFilter:["class"]});
+
+
+$("#btn-log").onclick=()=>{ $("#log-popup").classList.remove("hidden");
+  document.querySelector(".game-menu").removeAttribute("open"); };
+$("#btn-log-close").onclick=()=>$("#log-popup").classList.add("hidden");
+$("#log-popup").addEventListener("click",e=>{ if(e.target.id==="log-popup") e.target.classList.add("hidden"); });
+
+/* Auto-pass: nothing left to do this turn */
+let _autoPassT=null;
+function maybeAutoPass(){
+  if (!G || G.phase!=="play" || G.over || G.mode || G.turn!==0) return;
+  if (!$("#modal").classList.contains("hidden")) return;
+  const mine=G.ships.filter(s=>s.owner===0&&!s.sunk);
+  if (!mine.length) return;
+  const anyAction=mine.some(s=>!s.actionUsed && !(isDerelict(s)&&!canExploreShip(s)&&!(s.dockedId&&islandById(s.dockedId).homeOf===0)));
+  const anyShot=mine.some(s=>s.captainShootPending && G.ships.some(f=>f.owner!==0&&!f.sunk&&
+    cannonShots(s,f).some(sh=>sh.inRange&&!sh.blocked)));
+  const anyEffect=mine.some(s=>fx(s).extraAction&&s.actionUsed&&!s.extraUsed);
+  if (anyAction||anyShot||anyEffect) return;
+  clearTimeout(_autoPassT);
+  _autoPassT=setTimeout(()=>{
+    if (!G||G.over||G.mode||G.turn!==0||!$("#modal").classList.contains("hidden")) return;
+    log("⏭️ No actions left — play passes to the computer.");
+    endTurn(); if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,50);
+  },700);
+}
+const _updChrome=updateChrome;
+updateChrome=function(){ _updChrome(); maybeAutoPass(); };

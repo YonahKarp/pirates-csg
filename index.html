@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Pirates CSG — Web</title>
 <link href="https://fonts.googleapis.com/css2?family=Vollkorn:wght@600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="font.css">
-<link rel="stylesheet" href="styles.css?v=20261231k">
+<link rel="stylesheet" href="styles.css?v=20261231m">
 </head>
 <body>
 <header id="topbar">
   <details class="game-menu"><summary>☰</summary><div class="top-actions">
     <button id="btn-mute" class="ghost" title="Music & sound on/off">🔊</button>
     <button id="btn-undo" class="ghost" disabled>↩ Undo</button>
-    <button id="btn-rules" class="ghost">Rules</button>
+    <button id="btn-rules" class="ghost">Rules</button><button id="btn-log" class="ghost">Captain's log</button>
     <button id="btn-fit" class="ghost">Fit ocean</button>
     <button id="btn-new" class="ghost">New game</button>
     
@@ -33,13 +33,14 @@
   </section>
   <aside id="side">
     <div id="inspector"></div>
-    <div id="log-wrap">
-      <div class="log-title">Captain's log</div>
-      <div id="log"></div>
-    </div>
+
   </aside>
 </main>
 
+<div id="log-popup" class="overlay hidden"><div class="sheet log-sheet">
+  <div class="log-title">Captain's log <button id="btn-log-close" class="ghost">✕</button></div>
+  <div id="log"></div>
+</div></div>
 <!-- Title screen -->
 <div id="title" class="overlay">
   <div class="sheet title-sheet">
@@ -66,8 +67,8 @@
 <div id="builder" class="overlay hidden">
   <div class="sheet builder-sheet">
     <div class="builder-top">
-      <span class="builder-nav"><button id="bm-teams" class="ghost">Your Teams</button><button id="bm-title" class="ghost">Title</button><button id="btn-mute4" class="ghost" title="Music & sound on/off">🔊</button><button id="bm-rules" class="ghost">Rules</button></span>
-      <input id="fleet-name" type="text" placeholder="Fleet name">
+      
+      <details class="builder-burger"><summary aria-label="Menu">☰</summary><div class="builder-burger-menu"><span class="builder-nav"><button id="bm-teams" class="ghost">Your Teams</button><button id="bm-title" class="ghost">Title</button><button id="btn-mute4" class="ghost" title="Music & sound on/off">🔊</button><button id="bm-rules" class="ghost">Rules</button></span></div></details><input id="fleet-name" type="text" placeholder="Fleet name">
       
       
       
@@ -90,6 +91,8 @@
 <span class="dual"><input type="range" id="masts-min" min="1" max="5" value="1"><input type="range" id="masts-max" min="1" max="5" value="5"></span></label>
           <label class="range-wrap">Move&nbsp;<span id="move-val">S – L + L</span>
 <span class="dual"><input type="range" id="move-min" min="0" max="5" step="1" value="0"><input type="range" id="move-max" min="0" max="5" step="1" value="5"></span></label>
+          <label class="range-wrap">Cargo&nbsp;<span id="cargo-val">1–8</span>
+<span class="dual"><input type="range" id="cargo-min" min="1" max="8" value="1"><input type="range" id="cargo-max" min="1" max="8" value="8"></span></label>
           <label class="range-wrap">Points&nbsp;<span id="pts-val">0–25</span>
 <span class="dual"><input type="range" id="pts-min" min="0" max="25" value="0"><input type="range" id="pts-max" min="0" max="25" value="25"></span></label>
           
@@ -115,7 +118,7 @@
   </div>
 </div>
 
-<script src="ships-data.js"></script>
+<script src="ships-data.js?v=20261231a"></script>
 <script src="crew-data.js"></script>
 <script src="theme-data.js"></script>
 <script src="data.js"></script>
@@ -123,8 +126,8 @@
 <script src="music-data.js"></script>
 <script src="ship-colors.js"></script>
 <script src="crew-imgs.js"></script>
-<script src="icons-data.js?v=20261231g"></script>
+<script src="icons-data.js?v=20261231h"></script>
 <script src="ships3d.js?v=20261230h"></script>
-<script src="app.js?v=20261231f"></script>
+<script src="app.js?v=20261231g"></script>
 </body>
 </html>
