@@ -522,7 +522,7 @@ function renderBuilder(){
         </div>
         <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span class="${f.crew.length?"cargo-used":""}" title="${f.crew.length?f.crew.length+" cargo used by crew — "+(d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0))+" free":"Cargo"}">${ico("cargo")} ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)}</span>
           <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
-          <span class="cannon-tip" data-cannons="${d.cannons.join(",")}">${ico("cannon")}</span><span class="info-i" title="${(d.ability||'No ability.').replace(/"/g,'&quot;')}">i</span></div>
+          <span class="cannon-tip" data-cannons="${d.cannons.join(",")}">${d.cannons.length<=3?ico("cannon")+cannonHtml(d.cannons):d.cannons.length===4?cannonHtml(d.cannons):ico("cannon")}</span><span class="info-i" title="${(d.ability||'No ability.').replace(/"/g,'&quot;')}">i</span></div>
         <div class="crewlist">${f.crew.map(id=>{
           const c=crewDef(id);
           const img=window.CREW_IMGS&&window.CREW_IMGS[id];
@@ -602,15 +602,15 @@ function loadPresets(){
 
 /* ---------- setup ---------- */
 function placeIslands(){
-  // 6 islands on a jittered 3x2 grid: spacing approximates the 3L-6L rule.
-  const cells = [];
-  for (let r=0;r<2;r++) for (let c=0;c<3;c++)
-    cells.push({ x: 430 + c*870 + (Math.random()*260-130),
-                 y: 400 + r*800 + (Math.random()*240-120) });
-  shuffle(cells);
-  return cells.map((pos,i)=>({ id:"isle"+i, x:pos.x, y:pos.y,
-    r: 105 + Math.random()*40, img: ISLAND_IMGS[i % ISLAND_IMGS.length],
-    rot: Math.random()*Math.PI*2, homeOf:null, coins:[], exploredBy:[] }));
+  const layouts=[
+    [[.5,.12],[.12,.5],[.37,.5],[.62,.5],[.87,.5],[.5,.88]],
+    [[.62,.1],[.55,.28],[.42,.46],[.62,.46],[.48,.68],[.4,.88]],
+  ];
+  const layout=layouts[Math.floor(Math.random()*layouts.length)];
+  return layout.map((pos,i)=>({ id:"isle"+i,
+    x:pos[0]*WORLD.w+(Math.random()*80-40), y:pos[1]*WORLD.h+(Math.random()*80-40),
+    r:105+Math.random()*40, img:ISLAND_IMGS[i%ISLAND_IMGS.length],
+    rot:Math.random()*Math.PI*2, homeOf:null, coins:[], exploredBy:[] }));
 }
 function startGame(){
   const prob = fleetProblem(0) || fleetProblem(1);
@@ -626,11 +626,11 @@ function startGame(){
   $("#log").innerHTML = "";
   log(`🎲 First-player roll: ${PLAYER_NAMES[0]} <span class="dice">${a}</span>, ` +
       `${PLAYER_NAMES[1]} <span class="dice">${b}</span> — ${PLAYER_NAMES[G.firstPlayer]} goes first.`);
-  // Opponent chooses your home island: last player picks first player's home.
-  G.chooseFor = G.firstPlayer;
-  hint("Click an island to choose your home island.");
-  if (G.chooseFor===1) setTimeout(()=>aiChooseHome(),900);
-  updateChrome(); fitOcean(); draw();
+  // Players start on islands 1 and 6.
+  G.islands[0].homeOf=0; G.players[0].homeId=G.islands[0].id;
+  G.islands[5].homeOf=1; G.players[1].homeId=G.islands[5].id;
+  setupShipsAndTreasure();
+  fitOcean();
 }
 function chooseHome(island){
   if (island.homeOf !== null) return;
@@ -671,11 +671,9 @@ function setupShipsAndTreasure(){
       G.ships.push(ship);
     });
   });
-  G.phase = "play";
+  G.phase = "setup";
   log(`⚓ Fleets are docked at their home islands. 4 face-down coins on each wild island (30 gold total).`);
-  sfx("turn");
-  log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn.`);
-  hint(`${PLAYER_NAMES[G.turn]}: click one of your ships, then give it an action. Each ship gets one action per turn.`);
+  hint("Setup: drag your ships around your home island, then press Ready.");
   updateChrome(); draw();
 }
 
@@ -2723,7 +2721,7 @@ async function animateShot(ship,target,shot,hit){
 const SAVE_KEY="pirates-game-v1";
 function saveGame(){
   try{
-    if (G && !G.over && (G.phase==="play"||G.phase==="chooseHome"))
+    if (G && !G.over && (G.phase==="play"||G.phase==="chooseHome"||G.phase==="setup"))
       localStorage.setItem(SAVE_KEY, JSON.stringify({G, aiLevel, log:$("#log").innerHTML, cam}));
     else if (!G || G.over) localStorage.removeItem(SAVE_KEY);
   }catch(e){}
@@ -2749,3 +2747,53 @@ function restoreGame(){
   }catch(e){ return false; }
 }
 if (!restoreGame()) showTitle();
+
+/* Close dropdowns/burger menus on outside click */
+document.addEventListener("click",e=>{
+  document.querySelectorAll("details[open]").forEach(d=>{
+    if (!d.contains(e.target)) d.removeAttribute("open");
+  });
+},true);
+
+/* Setup phase: drag own ships, Ready button */
+(function(){
+  const btn=document.createElement("button");
+  btn.id="btn-ready"; btn.textContent="⚓ Ready"; btn.className="primary";
+  btn.style.cssText="position:fixed;right:18px;bottom:18px;z-index:60;font-size:22px;padding:14px 26px;display:none";
+  document.body.appendChild(btn);
+  btn.onclick=()=>{
+    if (!G||G.phase!=="setup") return;
+    G.phase="play"; btn.style.display="none";
+    sfx("turn"); log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn.`);
+    updateChrome(); draw();
+    if (G.turn===1) setTimeout(aiTurn,600);
+  };
+  const _uc=updateChrome;
+  updateChrome=function(){ _uc();
+    btn.style.display=(G&&G.phase==="setup")?"":"none";
+    const banner=$("#turn-banner");
+    if (banner&&G&&G.phase==="setup") banner.textContent="Setup — drag your ships, then Ready";
+  };
+  let setupDrag=null;
+  canvas.addEventListener("pointerdown",e=>{
+    if (!G||G.phase!=="setup") return;
+    const p=toWorld(e.clientX,e.clientY), s=shipAt(p);
+    if (s&&s.owner===0){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
+  });
+  canvas.addEventListener("pointermove",e=>{
+    if (!setupDrag) return;
+    const p=toWorld(e.clientX,e.clientY), s=setupDrag.ship;
+    const home=islandById(G.players[0].homeId), [len]=SHIP_DIMS[def(s).masts];
+    let nx=p.x+setupDrag.dx, ny=p.y+setupDrag.dy;
+    const d=Math.hypot(nx-home.x,ny-home.y), maxD=home.r+len*0.75;
+    if (d>maxD){ nx=home.x+(nx-home.x)/d*maxD; ny=home.y+(ny-home.y)/d*maxD; }
+    if (d<home.r*0.55){ const dd=Math.max(d,1); nx=home.x+(nx-home.x)/dd*home.r*0.55; ny=home.y+(ny-home.y)/dd*home.r*0.55; }
+    s.x=nx; s.y=ny;
+    s.heading=Math.atan2(home.y-ny,home.x-nx);
+    s.dockedId=home.id; s.dockedAtTurnStart=home.id;
+    draw();
+  });
+  const end=()=>{ setupDrag=null; };
+  canvas.addEventListener("pointerup",end);
+  canvas.addEventListener("pointercancel",end);
+})();
