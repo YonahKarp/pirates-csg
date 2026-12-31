@@ -889,9 +889,9 @@ function renderInspector(){
   const d = def(ship), docked = ship.dockedId ? islandById(ship.dockedId) : null;
   box.innerHTML = `<div class="card">
     <h3>${d.name}</h3>
-    <div class="statrow"><span>${ico("move")} <b>${moveHtml(moveSegments(ship))}</b></span>
-      <span>${ico("cargo")} <b>${cargoUsed(ship)}/${d.cargo}</b></span>
-      <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
+    <div class="statrow"><span title="Base move: ${moveSegments(ship).join("+")} (S = short bar, L = long bar)">${ico("move")} <b>${moveHtml(moveSegments(ship))}</b></span>
+      <span title="Cargo used ${cargoUsed(ship)} of ${d.cargo} (crew + treasure)">${ico("cargo")} <b>${cargoUsed(ship)}/${d.cargo}</b></span>
+      <span title="Treasure coins aboard: ${ship.treasure.length}">🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
     <div class="masts">${ico("cannon")}${d.cannons.map((c,i)=>
       `<span class="mast-die ${ship.mastsUp[i]?"":"lost"}" data-mast="${i}" data-ship="${ship.uid}" title="Mast ${i+1}: ${c}${ship.mastsUp[i]?"":" (lost)"}">${dieHtml(c)}</span>`).join("")}</div>
     ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
@@ -1077,11 +1077,15 @@ function drawNow(){
       c.fillText(label, isle.x, isle.y-isle.r-34);
     }
     if (isle.homeOf!==null){
-      c.fillStyle = PLAYER_COLORS[isle.homeOf];
-      c.strokeStyle="#fff"; c.lineWidth=3;
-      c.beginPath(); c.arc(isle.x, isle.y-isle.r-34, 38, 0, 7); c.fill(); c.stroke();
-      c.fillStyle="#1d1710"; c.font="bold 42px Georgia"; c.textAlign="center";
-      c.fillText(G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-19);
+      const bx=isle.x, by=isle.y-isle.r-52;
+      c.fillStyle="rgba(20,12,4,.92)"; c.strokeStyle="#c9a24b"; c.lineWidth=3;
+      c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
+      const coinI=loadImg("coin-top.png");
+      if (coinI.complete) c.drawImage(coinI,bx-76,by-24,48,48);
+      c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
+      c.fillText(G.players[isle.homeOf].gold, bx+8, by+14);
+      c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
+      c.fillText("/ 16 gold", bx+52, by+13);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
       c.fillText(((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
@@ -2846,10 +2850,16 @@ function showShip3D(d){
   });
   document.addEventListener("click",e=>{
     const el=e.target.closest("[title],[data-tip],[data-tip-html],[data-cannons]");
-    if(el&&(el.classList.contains("info-i")||el.classList.contains("cannon-tip")||el.classList.contains("cargo-used"))){
-      if(cur===el&&tip.classList.contains("show")) hide(); else show(el,e);
+    if(el){
+      if(cur===el&&tip.classList.contains("show")&&el.dataset.tapped) { hide(); el.dataset.tapped=""; }
+      else { show(el,e); if(cur) cur.dataset.tapped="1"; }
     } else hide();
   });
+  let downAt=null;
+  document.addEventListener("pointerdown",e=>{ downAt={x:e.clientX,y:e.clientY}; },true);
+  document.addEventListener("pointermove",e=>{
+    if(downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)>14){ hide(); downAt=null; }
+  },true);
   addEventListener("scroll",hide,true);
 })();
 

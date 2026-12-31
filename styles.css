@@ -777,3 +777,14 @@ body.builder-open .game-menu{display:none!important}
   #turn-banner{font-size:13px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #btn-end-turn{margin-left:auto;padding:6px 10px!important;font-size:14px!important;white-space:nowrap}
 }
+#ocean-wrap{position:relative}
+#map-pill{position:absolute;top:10px;left:10px;z-index:8;display:flex;align-items:center;gap:12px;
+  background:rgba(20,12,4,.88);border:2px solid #8a6a2f;border-radius:999px;padding:6px 8px 6px 18px;
+  box-shadow:0 4px 14px rgba(0,0,0,.55)}
+#map-pill #turn-banner{font-size:16px;white-space:nowrap}
+#map-pill #btn-end-turn{padding:6px 14px;font-size:15px;border-radius:999px}
+@media (max-width:900px){
+  #map-pill{top:6px;left:6px;gap:8px;padding:4px 6px 4px 12px}
+  #map-pill #turn-banner{font-size:13px}
+  #map-pill #btn-end-turn{font-size:13px;padding:5px 10px}
+}
