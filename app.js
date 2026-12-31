@@ -1065,14 +1065,30 @@ function drawScorePills(c){
       c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
       const coinI=loadImg("coin-top.png");
       if (coinI.complete) c.drawImage(coinI, fs>0?bx-76:bx+28, by-24,48,48);
-      c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
-      textU(c,G.players[isle.homeOf].gold, bx+fs*8, by+fs*14);
+      c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center"; c.textBaseline="middle";
+      textU(c,G.players[isle.homeOf].gold, bx+fs*8, by);
       c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
-      textU(c,"/ 16 gold", bx+fs*52, by+fs*13);
+      textU(c,"/ 16 gold", bx+fs*52, by);
+      c.textBaseline="alphabetic";
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
       textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+fs*(mineHome?-(isle.r+18):isle.r+34));
     }
   }
+}
+function drawShipLabel(c,ship){
+  const d=def(ship), [len,wid]=SHIP_DIMS[d.masts];
+  const spent=G.phase==="play"&&ship.owner===G.turn&&ship.actionUsed&&!ship.captainShootPending;
+  // label
+  c.save(); c.translate(ship.x, ship.y);
+  if (spent) c.globalAlpha=0.55;
+  c.font="bold 23px Georgia"; c.textAlign="center";
+  c.fillStyle="rgba(10,25,35,.75)";
+  const label = d.name + (ship.treasure.length?`  🪙×${ship.treasure.length}`:"") +
+    (isDerelict(ship)?"  (derelict)":"");
+  const w = c.measureText(label).width + 18;
+  c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
+  c.fillStyle="#fff"; textU(c,label, 0, wid/2+39);
+  c.restore();
 }
 function drawNow(){
   if (!canvas.width) return;
@@ -1221,6 +1237,7 @@ function drawNow(){
   fc.setTransform(DPR,0,0,DPR,0,0); fc.clearRect(0,0,W,H);
   fc.translate(W/2,H/2); if(viewFlip())fc.rotate(Math.PI); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
   drawScorePills(fc);
+  for (const s of G.ships) if(!s.sunk) drawShipLabel(fc,s);
   for (const [s,p] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p);
   drawNow.arcQueue=[];
   drawFxAnims(fc);
@@ -1291,17 +1308,6 @@ function drawShip(c, ship){
   const flag = loadImg(FLAG_IMG[d.faction]);
   if (flag.complete && flag.naturalWidth) c.drawImage(flag, -len/2+4, -34, 44, 27);
   }
-  c.restore();
-  // label
-  c.save(); c.translate(ship.x, ship.y);
-  if (spent) c.globalAlpha=0.55;
-  c.font="bold 23px Georgia"; c.textAlign="center";
-  c.fillStyle="rgba(10,25,35,.75)";
-  const label = d.name + (ship.treasure.length?`  🪙×${ship.treasure.length}`:"") +
-    (isDerelict(ship)?"  (derelict)":"");
-  const w = c.measureText(label).width + 18;
-  c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
-  c.fillStyle="#fff"; textU(c,label, 0, wid/2+39);
   c.restore();
   // derelict: animated smoke rising off the wreck
   if (isDerelict(ship)){
@@ -1510,6 +1516,8 @@ function duckMusic(ms){
     setTimeout(()=>{ musicEl.volume=base; },ms); }
 }
 function sfx(name){
+  if(name==="sail"){ const now=Date.now();
+    if(now-(window.__lastSailSfx||0)<900) return; window.__lastSailSfx=now; }
   if(name==="win"||name==="lose") duckMusic(4200);
   if (!AC) { initAudio(); if(!AC) return; }
   if (AC.state==="suspended") AC.resume();
@@ -1710,8 +1718,7 @@ function handleClick(p){
     if (!ctx.moved && ship && ship.owner!==G.turn && canShootShip(moving)){
       resolveShoot(moving, ship); return;
     }
-    if (!ctx.moved && isle && (ctx.wasDockedId===isle.id ||
-        G.ships.some(x=>x.owner===G.turn && x.dockedId===isle.id))){
+    if (!ctx.moved && isle && ctx.wasDockedId===isle.id){
       cancelMove(); lootIsland(isle); return;
     }
     sailSegment(p); return;
@@ -2075,7 +2082,8 @@ async function exploreIsland(ship, isle, free=false){
     $("#modal-title").textContent = `🧭 ${def(ship).name} explores`;
     $("#modal-body").innerHTML =
       `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure — the computer can't see these values.
-       Cargo space free: <b>${freeCargo}</b>. Click coins to load them; the rest stay face-down.</p>
+       Click coins to load them; the rest stay face-down.</p>
+       <p class="cargo-big">Cargo space: <b id="cargo-left">${freeCargo}</b> free</p>
        <div class="coin-pick">${isle.coins.map((v,i)=>
          `<div class="coin" data-i="${i}" title="${v} gold"><img src="${(window.ASSET_DATA||{})["coin-"+v+".png"]||""}" alt="${v} gold"></div>`).join("")}</div>
        <p id="coin-msg"></p>`;
@@ -2084,12 +2092,20 @@ async function exploreIsland(ship, isle, free=false){
     done.textContent="Load selected coins";
     done.onclick=()=>{ $("#modal").classList.add("hidden"); resolve(); };
     act.appendChild(done);
+    const refreshCoins=()=>{
+      $("#cargo-left").textContent=freeCargo-picked.size;
+      document.querySelectorAll(".coin").forEach(el=>{
+        el.classList.toggle("cant", !picked.has(+el.dataset.i) && picked.size>=freeCargo);
+      });
+    };
     document.querySelectorAll(".coin").forEach(el=>el.onclick=()=>{
       const i=+el.dataset.i;
       if (picked.has(i)){ picked.delete(i); el.classList.remove("sel"); }
       else if (picked.size<freeCargo){ picked.add(i); el.classList.add("sel"); }
       else $("#coin-msg").textContent="Cargo hold is full — crew and treasure share the space.";
+      refreshCoins();
     });
+    refreshCoins();
     $("#modal").classList.remove("hidden");
   });
   const taken=[...picked].sort((a,b)=>b-a).map(i=>isle.coins.splice(i,1)[0]);
@@ -2937,7 +2953,8 @@ function inlineShip3D(art,d){
   requestAnimationFrame(()=>setTimeout(()=>{
     if(!inline3D||inline3D.art!==art) return;
     const r=art.getBoundingClientRect();
-    art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`;
+    art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`
+      +(BORROWED_SKIN[d.id]?`<span class="borrowed-i" title="Original artwork unavailable — this ship is shown wearing ${BORROWED_SKIN[d.id]}'s sails.">i</span>`:"");
     const cv=art.querySelector("canvas"); cv._az=-0.6; cv._el=-0.9; cv._zoom=1;
     const redraw=()=>{ if(window.Ships3D) Ships3D.preview(cv,d.id); };
     cv.addEventListener("wheel",e=>{ e.preventDefault();
