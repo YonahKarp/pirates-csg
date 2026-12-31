@@ -860,3 +860,6 @@ body.builder-open .game-menu{display:none!important}
 
 #settings-pop label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:12px}
 #settings-pop input[type=range]{width:100%;min-width:180px}
+
+.title-actions .big,#title .title-mute{display:flex;align-items:center;justify-content:center;gap:10px}
+.title-actions .big .title-ico{width:36px;height:36px;margin:0;flex:none}
