@@ -721,7 +721,7 @@ function shipsTouch(a, b){
 }
 function bowTouchesShip(ship, other){
   const [a,b] = hullSeg(other);
-  return segPointDist(bowPos(ship), a, b) < shipRadius(other) + 34;
+  return segPointDist(bowPos(ship), a, b) < shipRadius(other) + 78;
 }
 function poseCollides(ship, x, y, heading){
   const ghost = { ...ship, x, y, heading };
@@ -1810,7 +1810,7 @@ async function finishMove(){
   }
   // ram?
   if (!ship.ghost && !def(ship).creature && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
-    const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && !def(o).creature && bowTouchesShip(ship,o));
+    const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && !def(o).creature && (bowTouchesShip(ship,o)||shipsTouch(ship,o)));
     if (victim && ctx.moved) await resolveRam(ship, victim);
   }
   // tow a derelict?
