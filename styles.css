@@ -825,3 +825,8 @@ body.builder-open .game-menu{display:none!important}
   #side-tab::after{content:"";position:absolute;left:50%;top:8px;transform:translateX(-50%);
     width:44px;height:5px;border-radius:3px;background:#c9a24b}
 }
+.ship3d-loading{display:flex;align-items:center;justify-content:center;height:170px;color:#e8d9b0;font-size:20px}
+.ship-art canvas{display:block;margin:0 auto}
+.team-ships{cursor:grab;scrollbar-width:thin}
+.team-ships:active{cursor:grabbing}
+.team-ships img{-webkit-user-drag:none;user-select:none}

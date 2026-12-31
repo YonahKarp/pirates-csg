@@ -515,8 +515,25 @@ function renderBuilder(){
       fleets[p].push({defId:d.id, crew:[]}); renderBuilder();
     });
     const art=el.querySelector(".ship-art");
-    if (art){ art.style.cursor="grab"; art.title="Drag in 3D";
-      art.onclick=()=>showShip3D(d); }
+    if (art){ art.style.cursor="grab"; art.title="Drag in 3D"; art.style.touchAction="none";
+      art.addEventListener("pointerdown",e=>{
+        const x0=e.clientX,y0=e.clientY; let active=false,last={x:x0,y:y0};
+        const move=ev=>{
+          if(!active && Math.hypot(ev.clientX-x0,ev.clientY-y0)>5){
+            active=true; inlineShip3D(art,d);
+          }
+          if(active){
+            const cv=art.querySelector("canvas");
+            if(cv){ cv._az=(cv._az??-0.6)+(ev.clientX-last.x)*0.01;
+              cv._el=Math.max(-1.5,Math.min(-0.1,(cv._el??-0.9)+(ev.clientY-last.y)*0.01));
+              if(window.Ships3D) Ships3D.preview(cv,d.id); }
+          }
+          last={x:ev.clientX,y:ev.clientY};
+        };
+        const up=()=>{ removeEventListener("pointermove",move); removeEventListener("pointerup",up); };
+        addEventListener("pointermove",move); addEventListener("pointerup",up);
+      });
+    }
     pool.appendChild(el);
   }
   [buildPlayer].forEach(p => {
@@ -2861,6 +2878,25 @@ const _setupShipsAndTreasure=setupShipsAndTreasure;
 setupShipsAndTreasure=function(){ _setupShipsAndTreasure();
   if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,900); };
 
+let inline3D=null;
+function inlineShip3D(art,d){
+  if(inline3D && inline3D.art!==art){
+    inline3D.art.innerHTML='<div class="ship3d-loading">loading…</div>';
+    const prev=inline3D; inline3D=null;
+    requestAnimationFrame(()=>{ prev.art.innerHTML=prev.html; });
+  }
+  if(inline3D && inline3D.art===art) return;
+  const html=art.innerHTML;
+  art.innerHTML='<div class="ship3d-loading">loading…</div>';
+  inline3D={art,html};
+  requestAnimationFrame(()=>setTimeout(()=>{
+    if(!inline3D||inline3D.art!==art) return;
+    const r=art.getBoundingClientRect();
+    art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`;
+    const cv=art.querySelector("canvas"); cv._az=-0.6; cv._el=-0.9;
+    if(window.Ships3D) Ships3D.preview(cv,d.id);
+  },30));
+}
 function showShip3D(d){
   let panel=$("#ship3d-panel");
   if(!panel){
@@ -3527,3 +3563,13 @@ document.addEventListener("visibilitychange",()=>{
     startY=0;
   });
 })();
+document.addEventListener("pointerdown",e=>{
+  const row=e.target.closest(".team-ships");
+  if(!row||e.pointerType!=="mouse") return;
+  const x0=e.clientX, sl=row.scrollLeft; let moved=false;
+  const move=ev=>{ const dx=ev.clientX-x0; if(Math.abs(dx)>4)moved=true; row.scrollLeft=sl-dx; };
+  const up=()=>{ removeEventListener("pointermove",move); removeEventListener("pointerup",up);
+    if(moved){ const kill=ev2=>{ev2.stopPropagation();ev2.preventDefault();};
+      addEventListener("click",kill,{capture:true,once:true}); } };
+  addEventListener("pointermove",move); addEventListener("pointerup",up);
+});
