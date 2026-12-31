@@ -1203,6 +1203,10 @@ function drawNow(){
         c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(plan.nb.x,plan.nb.y); c.stroke(); c.setLineDash([]);
         c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(plan.nb.x,plan.nb.y,9,0,7); c.fill();
         const [slen,swid]=SHIP_DIMS[def(ship).masts];
+        const dockIsle=G.islands.find(i=>{const g={...ship,x:plan.x,y:plan.y,heading:plan.heading};
+          return bowTouchesIsland(g,i) && i.homeOf!==1-ship.owner;});
+        if (dockIsle && (plan.hit || G.moveCtx.idx>=G.moveCtx.segments.length-1)){ c.strokeStyle="#4dff6a"; c.lineWidth=6/cam.scale;
+          c.beginPath(); c.arc(dockIsle.x,dockIsle.y,dockIsle.r+16,0,7); c.stroke(); }
         c.strokeStyle = plan.travelled<=0 ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
@@ -1874,6 +1878,15 @@ function sailPlan(ship, seg, p){
   }
   let heading=Math.atan2(dy,dx);
   let {travelled, hit} = attempt(heading);
+  const bowAt=(h,t)=>({x:bow.x+Math.cos(h)*t,y:bow.y+Math.sin(h)*t});
+  if (hit&&hit.type==="island" && dist(bowAt(heading,travelled),hit.isle)>hit.isle.r+14){
+    for (const deg of [4,-4,8,-8,12,-12,18,-18,25,-25,35,-35,45,-45]){
+      const h=heading+deg*Math.PI/180, r=attempt(h);
+      if (r.travelled>0&&r.hit&&r.hit.type==="island"&&r.hit.isle===hit.isle&&
+          dist(bowAt(h,r.travelled),hit.isle)<=hit.isle.r+14){
+        heading=h; travelled=r.travelled; hit=r.hit; break; }
+    }
+  }
   if (travelled<=0){
     for (const deg of [15,-15,30,-30,45,-45,60,-60,80,-80,100,-100,130,-130,160,-160,180]){
       const h = heading + deg*Math.PI/180;
