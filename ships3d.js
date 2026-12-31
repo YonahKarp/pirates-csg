@@ -157,7 +157,7 @@ window.Ships3D={
     const drawn=drawShipGL(id,mastsUp||Array(masts).fill(true),m,1);
     if(!drawn) setTimeout(()=>this.preview(cv,id,mastsUp,highlight),250);
     if(highlight!=null){ const only=Array(masts).fill(false); only[highlight]=true;
-      const big=mul(m,scale(1.04)); drawShipGL(id,only,big,0.9,true); }
+      const big=mul(m,scale(1.22)); drawShipGL(id,only,big,1,true); drawShipGL(id,only,mul(m,scale(1.1)),0.55,true); }
     gl=saveGl; if(gl) useCtx(gl);
     return drawn;
   }
