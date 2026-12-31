@@ -3401,7 +3401,7 @@ function showMastChoice(ship, standing, title, text){
     $("#modal-actions").innerHTML="";
     $("#modal").classList.remove("hidden");
     const cv=$("#mast3d-cv");
-    const draw3d=hl=>{ if(window.Ships3D){ cv._az=1.57; cv._el=-0.35; cv._zoom=1.25;
+    const draw3d=hl=>{ if(window.Ships3D){ cv._az=-0.6; cv._el=-0.9; cv._zoom=1.15;
       Ships3D.preview(cv,d.id,ship.mastsUp,hl); } };
     requestAnimationFrame(()=>draw3d(null));
     $("#modal-body").querySelectorAll(".mast-zone").forEach(z=>{
