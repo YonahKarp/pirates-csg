@@ -109,12 +109,12 @@ window.Ships3D={
     g.clearColor(0,0,0,0); g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
     let ok=true;
     for(const s of ships){
-      const sx=w/2+(s.x-cam.x)*cam.scale, sy=h/2+(s.y-cam.y)*cam.scale;
+      const _f=cam.flip?-1:1; const sx=w/2+_f*(s.x-cam.x)*cam.scale, sy=h/2+_f*(s.y-cam.y)*cam.scale;
       const gm=data.geom[data.types[s.id]]; if(!gm){ ok=false; continue; }
       const sc=(s.len*1.3*cam.scale)/gm.ext*DPR;
       // camera tilt in screen space: ocean plane foreshortened, masts lean up-screen
       const T=40*Math.PI/180, cT=Math.cos(T), sT=Math.sin(T);
-      const ch=Math.cos(s.heading), sh=Math.sin(s.heading);
+      const _hd=s.heading+(cam.flip?Math.PI:0); const ch=Math.cos(_hd), sh=Math.sin(_hd);
       // basis columns: bow x, width y, up z -> screen px (x right, y down), depth z
       const basis=new Float32Array([
         ch*sc, sh*cT*sc, -sh*sT*sc, 0,

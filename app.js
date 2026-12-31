@@ -1008,10 +1008,16 @@ function fitOcean(){
   cam.scale = Math.min(r.width/(WORLD.w+120), r.height/(WORLD.h+120));
   cam.x = WORLD.w/2; cam.y = WORLD.h/2; draw();
 }
+function viewFlip(){ const seat=(typeof online!=="undefined"&&online)?online.myPlayer:0; return seat===0; }
+function textU(c,txt,x,y){
+  if(!viewFlip()){ c.fillText(txt,x,y); return; }
+  c.save(); c.translate(x,y); c.rotate(Math.PI); c.fillText(txt,0,0); c.restore();
+}
 function toWorld(px, py){
   const r = canvas.getBoundingClientRect();
-  return { x: cam.x + (px-r.left-r.width/2)/cam.scale,
-           y: cam.y + (py-r.top-r.height/2)/cam.scale };
+  const s=viewFlip()?-1:1;
+  return { x: cam.x + s*(px-r.left-r.width/2)/cam.scale,
+           y: cam.y + s*(py-r.top-r.height/2)/cam.scale };
 }
 let drawQueued=false;
 function draw(){
@@ -1028,12 +1034,12 @@ function drawNow(){
     const si=draw.seaImg;
     if (si.complete && si.naturalWidth){
       if (!draw.seaPat) draw.seaPat=c.createPattern(si,"repeat"); const pat=draw.seaPat;
-      c.save(); c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
+      c.save(); c.translate(W/2,H/2); if(viewFlip())c.rotate(Math.PI); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
       c.fillStyle=pat; c.fillRect(cam.x-W/cam.scale, cam.y-H/cam.scale, 2*W/cam.scale, 2*H/cam.scale);
       c.restore();
     }
   }
-  c.translate(W/2,H/2); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
+  c.translate(W/2,H/2); if(viewFlip())c.rotate(Math.PI); c.scale(cam.scale,cam.scale); c.translate(-cam.x,-cam.y);
   // ocean bounds + wave speckles
   c.strokeStyle="rgba(255,255,255,.35)"; c.lineWidth=3/cam.scale;
   c.strokeRect(0,0,WORLD.w,WORLD.h);
@@ -1077,7 +1083,7 @@ function drawNow(){
       c.fillStyle="rgba(8,40,20,.88)";
       c.beginPath(); c.roundRect(isle.x-lw/2, isle.y-isle.r-58, lw, 34, 9); c.fill();
       c.fillStyle="#37e06b";
-      c.fillText(label, isle.x, isle.y-isle.r-34);
+      textU(c,label, isle.x, isle.y-isle.r-34);
     }
     if (isle.homeOf!==null){
       const bx=isle.x, by=isle.y-isle.r-52;
@@ -1086,11 +1092,11 @@ function drawNow(){
       const coinI=loadImg("coin-top.png");
       if (coinI.complete) c.drawImage(coinI,bx-76,by-24,48,48);
       c.fillStyle="#ffd76a"; c.font="bold 40px Georgia"; c.textAlign="center";
-      c.fillText(G.players[isle.homeOf].gold, bx+8, by+14);
+      textU(c,G.players[isle.homeOf].gold, bx+8, by+14);
       c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
-      c.fillText("/ 16 gold", bx+52, by+13);
+      textU(c,"/ 16 gold", bx+52, by+13);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
-      c.fillText(((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
+      textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
       const coin = loadImg("coin-top.png");
       isle.coins.forEach((_,i)=>{
@@ -1101,7 +1107,7 @@ function drawNow(){
     }
     if (isle.exploredBy.length){
       c.font="17px Georgia"; c.textAlign="center"; c.fillStyle="#fff";
-      c.fillText("explored by "+isle.exploredBy.map(p=>PLAYER_NAMES[p]).join(", "),
+      textU(c,"explored by "+isle.exploredBy.map(p=>PLAYER_NAMES[p]).join(", "),
         isle.x, isle.y+isle.r+28);
     }
   }
@@ -1114,7 +1120,7 @@ function drawNow(){
       c.strokeStyle="#ff5a4d"; c.lineWidth=5/cam.scale;
       c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
-      c.fillText("💥 attack "+def(over).name, over.x, over.y-owid/2-34);
+      textU(c,"💥 attack "+def(over).name, over.x, over.y-owid/2-34);
       (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading}]);
     }
   }
@@ -1123,7 +1129,7 @@ function drawNow(){
       c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
       c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+26,0,7); c.stroke(); c.setLineDash([]);
       c.fillStyle="#ffe9a8"; c.font="bold 24px Georgia"; c.textAlign="center";
-      c.fillText(label, s.x, s.y-r-34);
+      textU(c,label, s.x, s.y-r-34);
     }
   }
   // move preview — uses the exact same sailPlan as the actual move,
@@ -1146,7 +1152,7 @@ function drawNow(){
         c.strokeStyle = plan.travelled<=0 ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
-        c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
+        textU(c,seg, bow.x+dx/2, bow.y+dy/2-14);
         (drawNow.arcQueue=drawNow.arcQueue||[]).push([ship,plan]);
         hideRadial();
       }
@@ -1155,7 +1161,7 @@ function drawNow(){
   // ships (towed first)
   const ordered = [...G.ships].sort((a,b)=>(a.towedById?0:1)-(b.towedById?0:1));
   for (const ship of ordered) if (!ship.sunk) drawShip(c, ship);
-  if (window.Ships3D) Ships3D.drawOcean(canvas, cam, ordered.filter(s=>!s.sunk).map(s=>({
+  if (window.Ships3D) Ships3D.drawOcean(canvas, {...cam, flip:viewFlip()}, ordered.filter(s=>!s.sunk).map(s=>({
     id:def(s).id, x:s.rx??s.x, y:s.ry??s.y, heading:s.rh??s.heading,
     len:SHIP_DIMS[def(s).masts][0], mastsUp:s.mastsUp,
     alpha:(G.phase==="play"&&s.owner===G.turn&&s.actionUsed&&!s.captainShootPending)?0.45:(s.ghost?0.55:1)})));
@@ -1171,7 +1177,7 @@ function drawNow(){
   fx.style.width=canvas.style.width; fx.style.height=canvas.style.height;
   const fc=fx.getContext("2d");
   fc.setTransform(DPR,0,0,DPR,0,0); fc.clearRect(0,0,W,H);
-  fc.translate(W/2,H/2); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
+  fc.translate(W/2,H/2); if(viewFlip())fc.rotate(Math.PI); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
   for (const [s,p] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p);
   drawNow.arcQueue=[];
   drawFxAnims(fc);
@@ -1252,7 +1258,7 @@ function drawShip(c, ship){
     (isDerelict(ship)?"  (derelict)":"");
   const w = c.measureText(label).width + 18;
   c.beginPath(); c.roundRect(-w/2, wid/2+16, w, 32, 8); c.fill();
-  c.fillStyle="#fff"; c.fillText(label, 0, wid/2+39);
+  c.fillStyle="#fff"; textU(c,label, 0, wid/2+39);
   c.restore();
   // derelict: animated smoke rising off the wreck
   if (isDerelict(ship)){
@@ -1754,7 +1760,7 @@ function drawCannonPreview(c, ship, plan){
       c.lineTo(foe.x-Math.cos(ang+0.45)*22,foe.y-Math.sin(ang+0.45)*22);
       c.closePath(); c.fill();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
-      c.fillText(s.label,mx,my-8);
+      textU(c,s.label,mx,my-8);
     }
   }
 }
@@ -3153,7 +3159,7 @@ document.addEventListener("mouseover",e=>{
       c.lineTo(foe.x-Math.cos(ang+0.45)*24,foe.y-Math.sin(ang+0.45)*24);
       c.closePath(); c.fill();
       c.font="bold 26px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
-      c.fillText(shot.label,mx,my-8);
+      textU(c,shot.label,mx,my-8);
     }
   };
 })();
