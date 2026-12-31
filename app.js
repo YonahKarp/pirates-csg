@@ -1131,6 +1131,7 @@ function drawNow(){
   // ships (towed first)
   const ordered = [...G.ships].sort((a,b)=>(a.towedById?0:1)-(b.towedById?0:1));
   for (const ship of ordered) if (!ship.sunk) drawShip(c, ship);
+  drawFxAnims(c);
   if (window.Ships3D) Ships3D.drawOcean(canvas, cam, ordered.filter(s=>!s.sunk).map(s=>({
     id:def(s).id, x:s.rx??s.x, y:s.ry??s.y, heading:s.rh??s.heading,
     len:SHIP_DIMS[def(s).masts][0], mastsUp:s.mastsUp,
@@ -1938,11 +1939,11 @@ function cannonShots(ship, target){
   return shots;
 }
 const DIE_FACES=["⚀","⚁","⚂","⚃","⚄","⚅"];
-function diceRoll(labels){
+function diceRoll(labels,title="🎲 Fire!"){
   return new Promise(resolve=>{
     const values=labels.map(()=>d6());
     const ov=document.createElement("div"); ov.className="overlay dice-overlay";
-    ov.innerHTML=`<div class="sheet dice-sheet"><h2>🎲 Fire!</h2>
+    ov.innerHTML=`<div class="sheet dice-sheet"><h2>${title}</h2>
       <div class="dice-row">${labels.map((l,i)=>
         `<div class="die-wrap"><div class="die" data-i="${i}">⚅</div><div class="die-label">${l}</div></div>`).join("")}</div>
       <p class="fine">Tap the dice to roll</p></div>`;
@@ -1998,6 +1999,7 @@ async function resolveShoot(ship, target){
     return hit;
   };
   const diceValues = await diceRoll(firing.map(s=>s.label));
+  const shotResults=[];
   let diceIdx=0; const origD6=d6;
   // rollShot uses d6(); feed it the shown dice in order
   const queue=[...diceValues];
@@ -2008,23 +2010,24 @@ async function resolveShoot(ship, target){
     const hit = r!==1 && (s.needSix ? r===6 : (r+bonus) > s.rank);
     rolls.push(`${s.label}: 🎲${r}${bonus?"+"+bonus:""}${s.needSix?" (needs 6)":""} ${hit?"💥 HIT":"miss"}`);
     if (hit) hits++; else missed.push(s);
+    shotResults.push({s,hit});
   }
+  for (const {s,hit} of shotResults) await animateShot(ship,target,s,hit);
   // Cannoneer: once per turn, one missed cannon shoots again
   if (missed.length && hasCrew(ship,"cannoneer") && !ship.cannoneerUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
-    const yes = await showModal("Cannoneer",
+    const yes = isComputer(ship.owner) ? true : await showModal("Cannoneer",
       `${def(ship).name}'s Cannoneer may re-shoot one missed cannon (${best.label}). Fire again?`,
       [{label:"Hold fire",value:false},{label:"Shoot again",value:true,primary:true}]);
-    if (yes){ ship.cannoneerUsed=true; if (rollShot(best)) hits++; }
+    if (yes){ ship.cannoneerUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(ship,target,best,h); }
   }
   if (missed.length && (fx(ship).rerollAny || fx(ship).rerollMiss) && !ship.rerollUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
-    const yes = await showModal("Reroll",
+    const yes = isComputer(ship.owner) ? true : await showModal("Reroll",
       `${def(ship).name} may reroll one missed cannon (${best.label}). Reroll?`,
       [{label:"Keep the miss",value:false},{label:"Reroll",value:true,primary:true}]);
-    if (yes){ ship.rerollUsed=true; if (rollShot(best)) hits++; }
+    if (yes){ ship.rerollUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(ship,target,best,h); }
   }
-  sfx("cannon");
   log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
   target.shotAtTurn = G.turnNum*2+G.turn;
   await applyHits(ship, target, hits);
@@ -2169,7 +2172,8 @@ async function sinkShip(ship, target){
 }
 /* ---------- ram & boarding ---------- */
 async function resolveRam(ship, victim){
-  const r=d6(), masts=mastsUp(victim);
+  const [r]=await diceRoll([`Ram vs ${mastsUp(victim)} masts`],"💢 Ram!");
+  const masts=mastsUp(victim);
   sfx("ram");
   log(`💢 ${def(ship).name} rams ${def(victim).name}! Ram roll 🎲<span class="dice">${r}</span> vs ${masts} mast(s) remaining.`);
   if (fx(victim).ramProof) log(`🛡️ Ramming cannot eliminate ${def(victim).name}'s masts.`);
@@ -2216,7 +2220,8 @@ async function resolveBoarding(ship, victim, boarder){
   sfx("board");
   const ba = fx(b).noBoardingBonusVs && boarder===b ? 0 : boardingBonus(a,b);
   const bb = fx(a).noBoardingBonusVs && boarder===a ? 0 : boardingBonus(b,a);
-  const ra=d6()+mastsUp(a)+ba, rb=d6()+mastsUp(b)+bb;
+  const [da,db]=await diceRoll([def(a).name,def(b).name],"⚔️ Boarding!");
+  const ra=da+mastsUp(a)+ba, rb=db+mastsUp(b)+bb;
   log(`⚔️ Boarding! ${def(a).name} rolls ${ra} (d6+${mastsUp(a)} masts${ba?"+"+ba+" ability":""}), ${def(b).name} rolls ${rb} (d6+${mastsUp(b)} masts${bb?"+"+bb+" ability":""}).`);
   if (ra===rb){ log(`⚔️ Boarding is a draw — nothing happens.`); return; }
   const winner = ra>rb?a:b, loser = ra>rb?b:a;
@@ -2670,3 +2675,46 @@ function maybeAutoPass(){
 }
 const _updChrome=updateChrome;
 updateChrome=function(){ _updChrome(); maybeAutoPass(); };
+
+/* Cannon fire animation: sequential balls from the firing mast */
+let fxAnims=[];
+function drawFxAnims(c){
+  const now=performance.now();
+  fxAnims=fxAnims.filter(f=>now-f.t0<f.dur);
+  for (const f of fxAnims){
+    const k=(now-f.t0)/f.dur;
+    if (f.kind==="ball"){
+      const x=f.from.x+(f.to.x-f.from.x)*k, y=f.from.y+(f.to.y-f.from.y)*k-Math.sin(k*Math.PI)*36;
+      c.fillStyle="rgba(255,220,150,.85)"; c.beginPath(); c.arc(f.from.x,f.from.y,16*(1-k)+4,0,7); c.fill();
+      c.fillStyle="#1a1a1a"; c.beginPath(); c.arc(x,y,7,0,7); c.fill();
+      c.strokeStyle="rgba(255,255,255,.35)"; c.lineWidth=3;
+      c.beginPath(); c.moveTo(f.from.x,f.from.y); c.quadraticCurveTo((f.from.x+f.to.x)/2,(f.from.y+f.to.y)/2-36,x,y); c.stroke();
+    } else if (f.kind==="boom"){
+      const r=14+k*52;
+      c.fillStyle=`rgba(255,${140+Math.floor(80*(1-k))},40,${0.85*(1-k)})`;
+      c.beginPath(); c.arc(f.x,f.y,r,0,7); c.fill();
+      c.fillStyle=`rgba(90,60,40,${0.5*(1-k)})`;
+      c.beginPath(); c.arc(f.x,f.y-r*0.5,r*0.7,0,7); c.fill();
+    } else if (f.kind==="splash"){
+      c.strokeStyle=`rgba(200,230,255,${0.9*(1-k)})`; c.lineWidth=4;
+      c.beginPath(); c.ellipse(f.x,f.y,10+k*38,(10+k*38)*0.45,0,0,7); c.stroke();
+      c.fillStyle=`rgba(220,240,255,${0.9*(1-k)})`;
+      for (let i=0;i<7;i++){ const ang=i/7*Math.PI*2;
+        c.beginPath(); c.arc(f.x+Math.cos(ang)*(6+k*26),f.y+Math.sin(ang)*(4+k*14)-k*22,3.5,0,7); c.fill(); }
+    }
+  }
+  if (fxAnims.length) requestAnimationFrame(draw);
+}
+async function animateShot(ship,target,shot,hit){
+  const from=shot.mast>=0?mastPos(ship,shot.mast):{x:ship.x,y:ship.y};
+  const spread=hit?18:64, ang=Math.random()*Math.PI*2;
+  const to={x:target.x+Math.cos(ang)*spread*Math.random(),y:target.y+Math.sin(ang)*spread*Math.random()*0.6};
+  sfx("cannon");
+  fxAnims.push({kind:"ball",from,to,t0:performance.now(),dur:420});
+  draw();
+  await sleep(430);
+  fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:520});
+  sfx(hit?"hit":"miss");
+  draw();
+  await sleep(300);
+}
