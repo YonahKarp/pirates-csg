@@ -1142,7 +1142,6 @@ function drawNow(){
     if (dockingIds.has(isle.id)){
       c.save();
       c.strokeStyle="#37e06b"; c.lineWidth=7/cam.scale;
-      c.shadowColor="#37e06b"; c.shadowBlur=18/cam.scale;
       c.beginPath(); c.arc(isle.x,isle.y,isle.r+8,0,7); c.stroke();
       c.restore();
       c.font="bold 24px Georgia"; c.textAlign="center";
@@ -1434,7 +1433,7 @@ const SFX_CLIPS = {
   sink: [["sink"], 0.95],
   select: [["select"], 0.8],
   confirm: [["confirm"], 0.8],
-  click: [["click1","click2"], 0.7],
+  click: [["click1","click2"], 0.84],
   error: [["error"], 0.9],
   undo: [["undo"], 0.8],
   turn: [["turn"], 1.5],
