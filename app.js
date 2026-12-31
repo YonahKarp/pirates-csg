@@ -1,6 +1,6 @@
 "use strict";
 /* Pirates CSG web — local hotseat. Core Complete Game rules; see README. */
-const WORLD = { w: 2600, h: 1600 };
+const WORLD = { w: 3800, h: 3000 };
 const S_LEN = 144, L_LEN = 210;               // L ≈ 1.46 × S (printed bars)
 const SEG_LEN = { S: S_LEN, L: L_LEN };
 const SHIP_DIMS = { 1:[150,62], 2:[185,74], 3:[215,82], 4:[300,86], 5:[335,100], 6:[380,104], 8:[460,112], 10:[540,120] };
@@ -48,6 +48,15 @@ function shipArt(d){
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
 const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
 const PLAYER_NAMES = ["You", "Computer"];
+let vsComputer = true; // local multiplayer is hidden; the Sail button sets this
+const isComputer = owner => vsComputer && owner === 1;
+// Computer mast choices: defender sheds her worst cannon (highest rank, S before L);
+// an attacker with choose-mast takes out the best one (lowest rank, L before S).
+function computerMastChoice(ship, standing, asAttacker){
+  const quality = i => { const c = def(ship).cannons[i];
+    return -( +c[0]) * 2 + (c[1] === "L" ? 1 : 0); };
+  return standing.slice().sort((a,b)=> asAttacker ? quality(b)-quality(a) : quality(a)-quality(b))[0];
+}
 const PLAYER_COLORS = ["#e8a33d", "#4db3d9"];
 
 const $ = s => document.querySelector(s);
@@ -603,8 +612,8 @@ function loadPresets(){
 /* ---------- setup ---------- */
 function placeIslands(){
   const layouts=[
-    [[.5,.12],[.12,.5],[.37,.5],[.62,.5],[.87,.5],[.5,.88]],
-    [[.62,.1],[.55,.28],[.42,.46],[.62,.46],[.48,.68],[.4,.88]],
+    [[.5,.21],[.16,.5],[.38,.5],[.62,.5],[.84,.5],[.5,.79]],
+    [[.58,.21],[.53,.34],[.43,.47],[.59,.47],[.49,.63],[.43,.79]],
   ];
   const layout=layouts[Math.floor(Math.random()*layouts.length)];
   return layout.map((pos,i)=>({ id:"isle"+i,
@@ -1488,7 +1497,7 @@ canvas.addEventListener("wheel", e=>{
 }, { passive:false });
 $("#zoom-in").onclick = ()=>{ cam.scale=clamp(cam.scale*1.25,0.12,2.2); draw(); };
 $("#zoom-out").onclick = ()=>{ cam.scale=clamp(cam.scale*0.8,0.12,2.2); draw(); };
-$("#btn-fit").onclick = fitOcean;
+
 
 function shipAt(p){
   let best=null, bestD=1e9;
@@ -1736,7 +1745,7 @@ function sailSegment(p){
     log(`⛵ ${def(ship).name} ${hit.type==="island"?"touches an island":hit.type==="ship"?"touches "+def(hit.ship).name:"reaches the edge of the ocean"} and stops.`);
     ctx.idx = ctx.segments.length;   // contact ends the move
   }
-  if (ctx.idx>=ctx.segments.length) finishMove();
+  if (ctx.idx>=ctx.segments.length) return finishMove();
   else { updateChrome(); startMoveChips(); draw(); }
 }
 function animateShip(ship, from, ms){
@@ -1822,7 +1831,7 @@ async function finishMove(){
       !o.towedById && shipsTouch(ship,o) &&
       segPointDist(bowPos(o), ...hullSeg(ship)) < shipRadius(ship)+30);
     if (der){
-      const yes = await showModal("Tow the derelict?",
+      const yes = isComputer(ship.owner) ? true : await showModal("Tow the derelict?",
         `${def(ship).name} is touching the bow of the derelict <b>${def(der).name}</b>.
          Towing captures her — ship, crew and treasure join ${PLAYER_NAMES[ship.owner]}'s fleet
          immediately. While towing, ${def(ship).name}'s base move becomes S.`,
@@ -1879,11 +1888,19 @@ async function exploreIsland(ship, isle, free=false){
     updateChrome(); draw(); return;
   }
   const freeCargo = cargoFree(ship);
+  if (isComputer(ship.owner)){
+    const take = [...isle.coins].sort((a,b)=>b-a).slice(0, Math.max(0, freeCargo));
+    for (const v of take) isle.coins.splice(isle.coins.indexOf(v), 1);
+    ship.treasure.push(...take);
+    if (take.length) sfx("loot");
+    log(`🧭 ${def(ship).name} explores and loads ${take.length} coin(s). ${isle.coins.length} coin(s) remain on the island.`);
+    updateChrome(); draw(); return;
+  }
   const picked = new Set();
   await new Promise(resolve=>{
     $("#modal-title").textContent = `🧭 ${def(ship).name} explores`;
     $("#modal-body").innerHTML =
-      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure the computer can't see this.
+      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure — the computer can't see these values.
        Cargo space free: <b>${freeCargo}</b>. Click coins to load them; the rest stay face-down.</p>
        <div class="coin-pick">${isle.coins.map((v,i)=>
          `<div class="coin" data-i="${i}" title="${v} gold">${v}</div>`).join("")}</div>
@@ -1948,20 +1965,20 @@ function diceRoll(labels,title="🎲 Fire!"){
     const ov=document.createElement("div"); ov.className="overlay dice-overlay";
     ov.innerHTML=`<div class="sheet dice-sheet"><h2>${title}</h2>
       <div class="dice-row">${labels.map((l,i)=>
-        `<div class="die-wrap"><div class="die" data-i="${i}">⚅</div><div class="die-label">${l}</div></div>`).join("")}</div>
+        `<div class="die-wrap"><div class="roll-die" data-i="${i}" style="animation-delay:${i*70}ms">⚅</div><div class="die-label">${l}</div></div>`).join("")}</div>
       <p class="fine">Tap the dice to roll</p></div>`;
     document.body.appendChild(ov);
     let done=false;
     if (G && G.turn===1) setTimeout(()=>ov.click(),600);
     ov.addEventListener("click",()=>{
       if (done) return; done=true;
-      const dice=[...ov.querySelectorAll(".die")];
+      const dice=[...ov.querySelectorAll(".roll-die")];
       dice.forEach(d=>d.classList.add("spinning"));
       const iv=setInterval(()=>dice.forEach(d=>d.textContent=DIE_FACES[Math.floor(Math.random()*6)]),70);
       sfx("dice");
       setTimeout(()=>{
         clearInterval(iv);
-        dice.forEach((d,i)=>{ d.classList.remove("spinning"); d.textContent=DIE_FACES[values[i]-1]; });
+        dice.forEach((d,i)=>{ d.classList.remove("spinning"); d.classList.add("settled"); d.textContent=DIE_FACES[values[i]-1]; });
         setTimeout(()=>{ ov.remove(); resolve(values); },650);
       },700);
     });
@@ -2057,7 +2074,7 @@ async function specialShot(ship, target, hits){
   if (ship.crew.some(id=>crewDef(id)&&/Exploding Shot/.test(crewDef(id).name))) kinds.push("exploding");
   if (ship.crew.some(id=>crewDef(id)&&/Grapple Shot/.test(crewDef(id).name))) kinds.push("grapple");
   if (!kinds.length || ship.specialUsed) return;
-  const choice = await showModal("Special shot",
+  const choice = isComputer(ship.owner) ? kinds[0] : await showModal("Special shot",
     `${def(ship).name} may fire a special shot at ${def(target).name} (within S). Choose:`,
     [...kinds.map(k=>({label:k[0].toUpperCase()+k.slice(1),value:k,primary:true})),
      {label:"Normal shot only",value:null}]);
@@ -2132,7 +2149,8 @@ async function applyHits(ship, target, hits){
     if (standing.length===1) idx=standing[0];
     else {
       const chooser = fx(ship).chooseMast ? ship.owner : target.owner;
-      idx = await showModal("Mast eliminated",
+      idx = isComputer(chooser) ? computerMastChoice(target, standing, fx(ship).chooseMast)
+        : await showModal("Mast eliminated",
         `${PLAYER_NAMES[chooser]} chooses which mast ${def(target).name} loses` +
         (fx(ship).chooseMast?` (${def(ship).name}'s ability).`:` (defender's choice).`),
         standing.map(i=>({label:`Mast ${i+1} (${def(target).cannons[i]})`, value:i})));
@@ -2183,7 +2201,9 @@ async function resolveRam(ship, victim){
   else if (fx(ship).keywords.has("Galley")) log(`🛶 ${def(ship).name} is a Galley — her ram eliminates no mast.`);
   else if (r>masts && masts>0){
     const standing=victim.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
-    const idx = standing.length===1 ? standing[0] : await showModal("Ram damage",
+    const idx = standing.length===1 ? standing[0]
+      : isComputer(victim.owner) ? computerMastChoice(victim, standing, false)
+      : await showModal("Ram damage",
       `${PLAYER_NAMES[victim.owner]} chooses which mast ${def(victim).name} loses to the ram.`,
       standing.map(i=>({label:`Mast ${i+1} (${def(victim).cannons[i]})`,value:i})));
     victim.mastsUp[idx]=false;
@@ -2206,12 +2226,14 @@ async function resolveRam(ship, victim){
   let boarder=null;
   const turnShip = ship.owner===G.turn ? ship : victim;
   const otherShip = turnShip===ship ? victim : ship;
-  if (await showModal("Boarding party?",
+  const aiBoards = t => mastsUp(t) >= mastsUp(t===ship?victim:ship) ||
+    ((t===ship?victim:ship).treasure.length > 0 && cargoFree(t) > 0);
+  if (isComputer(turnShip.owner) ? aiBoards(turnShip) : await showModal("Boarding party?",
       `${PLAYER_NAMES[turnShip.owner]} (${def(turnShip).name}): initiate a boarding party?
        Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`,
       [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=turnShip;
-  else if (await showModal("Boarding party?",
+  else if (isComputer(otherShip.owner) ? aiBoards(otherShip) : await showModal("Boarding party?",
       `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`,
       [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=otherShip;
@@ -2234,7 +2256,7 @@ async function resolveBoarding(ship, victim, boarder){
     log(`🦑 ${def(winner).name} also eliminates a mast from ${def(loser).name}!`);
   }
   if (fx(winner).boardingKillAll && loser.crew.length){
-    const all = await showModal("Flying Dutchman",
+    const all = isComputer(winner.owner) ? true : await showModal("Flying Dutchman",
       `${def(winner).name} won the boarding party and may eliminate <b>all</b> crew on ${def(loser).name} instead of the normal result.`,
       [{label:"Normal result",value:false},{label:"Eliminate all crew",value:true,primary:true}]);
     if (all){ log(`☠️ All crew on ${def(loser).name} are eliminated!`); loser.crew=[]; return; }
@@ -2246,19 +2268,24 @@ async function resolveBoarding(ship, victim, boarder){
     return;
   }
   const canSteal = loser.treasure.length && cargoFree(winner)>0;
-  const choice = await showModal("Boarding won",
+  const choice = isComputer(winner.owner) ? (canSteal ? "treasure" : loser.crew.length ? "crew" : "none")
+    : await showModal("Boarding won",
     `${PLAYER_NAMES[winner.owner]} (${def(winner).name}) wins the boarding party. Choose:`,
     [ ...(loser.crew.length?[{label:"Eliminate one crew",value:"crew"}]:[]),
       ...(canSteal?[{label:"Steal one treasure",value:"treasure",primary:true}]:[]),
       {label:"Take nothing",value:"none"} ]);
   if (choice==="crew"){
-    const idx = loser.crew.length===1 ? 0 : await showModal("Crew eliminated",
+    const idx = loser.crew.length===1 ? 0
+      : isComputer(loser.owner) ? loser.crew.reduce((bi,id,i)=>crewDef(id).pts<crewDef(loser.crew[bi]).pts?i:bi,0)
+      : await showModal("Crew eliminated",
       `${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.`,
       loser.crew.map((id,i)=>({label:crewDef(id).name,value:i})));
     const lost=loser.crew.splice(idx,1)[0];
     log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
   } else if (choice==="treasure"){
-    const idx = loser.treasure.length===1 ? 0 : await showModal("Steal treasure",
+    const idx = loser.treasure.length===1 ? 0
+      : isComputer(winner.owner) ? loser.treasure.indexOf(Math.max(...loser.treasure))
+      : await showModal("Steal treasure",
       `${PLAYER_NAMES[winner.owner]} looks at ${def(loser).name}'s treasure and chooses one coin.`,
       loser.treasure.map((v,i)=>({label:`Coin worth ${v} gold`,value:i})));
     const coin=loser.treasure.splice(idx,1)[0];
@@ -2405,7 +2432,11 @@ document.addEventListener("keydown", e=>{
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); undo(); }
   if (e.key==="Escape" && G && G.mode==="move" && G.moveCtx && !G.moveCtx.moved) cancelMove();
 });
-$("#btn-new").onclick = resetToBuilder;
+$("#btn-new").onclick = async ()=>{
+  const yes=await showModal("Quit game","Would you really like to quit?",
+    [{label:"No",value:false},{label:"Yes",value:true,primary:true}]);
+  if (yes) resetToBuilder();
+};
 const _bp=$("#btn-presets"); if(_bp) _bp.onclick=loadPresets;
 const _bs=$("#btn-start"); if(_bs) _bs.onclick=startGame;
 window.addEventListener("resize", resize);
@@ -2482,6 +2513,7 @@ function showTeams(mode){
     const sail=el.querySelector("[data-sail]");
     if (sail) sail.onclick=()=>{
       if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
+      vsComputer=true;
       fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(AI_FLEETS[aiLevel]))];
       fleetNames=[t.name,"Computer Lv"+aiLevel];
       $("#teams").classList.add("hidden"); startGame();
@@ -2550,10 +2582,20 @@ async function aiAct(ship){
   let best=null,bestScore=-1;
   for (const foe of foes){
     const shots=cannonShots(ship,foe).filter(s=>s.inRange&&!s.blocked);
-    const score=shots.length*(aiLevel>=2?1:Math.random());
+    const exp=shots.reduce((t,s)=>t+(6-s.rank)/6,0);
+    const score=(exp*10 + (mastsUp(foe)<=shots.length?6:0) + foe.treasure.length*2 + (6-mastsUp(foe)))
+      *(aiLevel>=2?1:Math.random());
     if (shots.length&&score>bestScore){best=foe;bestScore=score;}
   }
   if (best&&canShootShip(ship)){ await resolveShoot(ship,best); return; }
+  // repair when hurt and able
+  if (mastsUp(ship)<def(ship).masts && (hasCrew(ship,"shipwright")||fx(ship).repairAnywhere||(ship.dockedId&&islandById(ship.dockedId).homeOf===1)) &&
+      (mastsUp(ship)<=1 || (ship.dockedId&&islandById(ship.dockedId).homeOf===1))){
+    ship.actionUsed=true;
+    const i=ship.mastsUp.findIndex(up=>!up); ship.mastsUp[i]=true;
+    log(`🔨 ${def(ship).name} repairs mast ${i+1}.`);
+    updateChrome(); draw(); return;
+  }
   if (!canMoveShip(ship)){ ship.actionUsed=true; return; }
   // move: home if treasure, else nearest wild island with coins, else enemy (lv3)
   const home=islandById(G.players[1].homeId);
@@ -2570,16 +2612,37 @@ async function aiAct(ship){
   while (G.mode==="move"&&G.moveCtx&&guard++<6){
     const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
     const bow=bowPos(ship);
-    const aim=aiLevel===1
-      ? {x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500}
-      : {x:target.x,y:target.y};
+    let aim={x:target.x,y:target.y};
+    if (aiLevel===1) aim={x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
+    else {
+      // score candidate headings by where sailPlan actually ends up
+      let bestAim=aim,bestScore=-1e9;
+      for (let k=0;k<24;k++){
+        const ang=ship.heading+(k/24)*Math.PI*2;
+        const cand={x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
+        const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
+        const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
+        let sc=-dist(plan,target)*1.0;
+        if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
+        for (const foe of foes){
+          const mine=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked).length;
+          const theirs=cannonShots(foe,ghost).filter(s=>s.inRange&&!s.blocked).length;
+          sc+=mine*(ship.treasure.length?2:14);
+          sc-=theirs*(ship.treasure.length||mastsUp(ship)<=2?16:5);
+          if (bowTouchesShip(ghost,foe)) sc+=mastsUp(ship)>mastsUp(foe)?120:-80;
+        }
+        if (aiLevel===2) sc+=Math.random()*60;
+        if (sc>bestScore){bestScore=sc;bestAim=cand;}
+      }
+      aim=bestAim;
+    }
     moveTarget=aim;
     const before={x:ship.x,y:ship.y};
-    sailSegment(aim);
+    await sailSegment(aim);
     if (ship.x===before.x&&ship.y===before.y) break;
     draw();
   }
-  if (G.mode==="move") finishMove();
+  if (G.mode==="move") await finishMove();
   // shoot after move if in range (captain or level>=2 aggression)
   if (ship.captainShootPending||aiLevel>=2){
     let b2=null; for (const foe of foes)
@@ -2752,7 +2815,7 @@ function restoreGame(){
 if (!restoreGame()) showTitle();
 
 /* Close dropdowns/burger menus on outside click */
-document.addEventListener("click",e=>{
+document.addEventListener("pointerdown",e=>{
   document.querySelectorAll("details[open]").forEach(d=>{
     if (!d.contains(e.target)) d.removeAttribute("open");
   });
@@ -2780,8 +2843,10 @@ document.addEventListener("click",e=>{
   let setupDrag=null;
   canvas.addEventListener("pointerdown",e=>{
     if (!G||G.phase!=="setup") return;
-    const p=toWorld(e.clientX,e.clientY), s=shipAt(p);
-    if (s&&s.owner===0){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
+    const p=toWorld(e.clientX,e.clientY);
+    let s=shipAt(p);
+    if (!s) s=G.ships.filter(x=>x.owner===0).sort((x,y)=>dist(p,x)-dist(p,y))[0];
+    if (s&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
   });
   canvas.addEventListener("pointermove",e=>{
     if (!setupDrag) return;
@@ -2834,4 +2899,15 @@ function applyVolumes(){
     if (pop.style.display!=="none" && !pop.contains(e.target)) pop.style.display="none";
   });
   applyVolumes();
+})();
+
+/* Burger: log/quit only in game */
+(function(){
+  const _uc=updateChrome;
+  updateChrome=function(){ _uc();
+    const inGame=!!G;
+    const bl=$("#btn-log"), bn=$("#btn-new");
+    if (bl) bl.style.display=inGame?"":"none";
+    if (bn) bn.style.display=inGame?"":"none";
+  };
 })();
