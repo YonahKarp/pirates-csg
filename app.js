@@ -1074,9 +1074,9 @@ function drawNow(){
     if (isle.homeOf!==null){
       c.fillStyle = PLAYER_COLORS[isle.homeOf];
       c.strokeStyle="#fff"; c.lineWidth=3;
-      c.beginPath(); c.arc(isle.x, isle.y-isle.r-16, 17, 0, 7); c.fill(); c.stroke();
-      c.fillStyle="#1d1710"; c.font="bold 19px Georgia"; c.textAlign="center";
-      c.fillText("🪙"+G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-9);
+      c.beginPath(); c.arc(isle.x, isle.y-isle.r-34, 38, 0, 7); c.fill(); c.stroke();
+      c.fillStyle="#1d1710"; c.font="bold 42px Georgia"; c.textAlign="center";
+      c.fillText(G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-19);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
       c.fillText(poss(isle.homeOf)+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
@@ -1965,7 +1965,7 @@ async function exploreIsland(ship, isle, free=false){
       `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure — the computer can't see these values.
        Cargo space free: <b>${freeCargo}</b>. Click coins to load them; the rest stay face-down.</p>
        <div class="coin-pick">${isle.coins.map((v,i)=>
-         `<div class="coin" data-i="${i}" title="${v} gold">${v}</div>`).join("")}</div>
+         `<div class="coin" data-i="${i}" title="${v} gold"><img src="${(window.ASSET_DATA||{})["coin-"+v+".png"]||""}" alt="${v} gold"></div>`).join("")}</div>
        <p id="coin-msg"></p>`;
     const act=$("#modal-actions"); act.innerHTML="";
     const done=document.createElement("button"); done.className="primary";
@@ -2541,13 +2541,13 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- single player vs computer + teams ---------- */
-let aiLevel=1, teamsMode="play", editTeamIdx=0;
+let aiLevel=3, teamsMode="play", editTeamIdx=0;
 const AI_FLEETS={
  1:[{defId:"sm042",crew:[]},{defId:"sm044",crew:[]},{defId:"sm070",crew:["explorer"]}],       // ~23 pts, weak
  2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm025",crew:["helmsman"]}],
  3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
 };
-AI_FLEETS[3]=[{defId:"sm041",crew:["captain"]},{defId:"sm045",crew:["helmsman"]}]; // 17+3+18+2=40
+AI_FLEETS[3]=[{defId:"sm003",crew:["captain"]},{defId:"sm018",crew:["explorer"]},{defId:"sm021",crew:["explorer"]},{defId:"sm004",crew:["explorer","helmsman"]}]; // 20+7+5+7=39 balanced
 function loadTeams(){
   try{ const t=JSON.parse(localStorage.getItem("pirates-teams-v1")||"null");
     if (Array.isArray(t)&&t.length) return t; }catch(e){}
@@ -2563,8 +2563,7 @@ function showTeams(mode){
   $("#teams").classList.remove("hidden");
   $("#teams-title").textContent = mode==="play" ? "Choose Your Team" : "Your Teams";
   const lr=$("#level-row");
-  lr.innerHTML = mode==="play" ? [1,2,3].map(l=>
-    `<button data-level="${l}" class="${l===aiLevel?"on":""}">Computer Level ${l}</button>`).join("") : "";
+  lr.innerHTML = ""; aiLevel=3;
   lr.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{aiLevel=+b.dataset.level;showTeams(mode);});
   const list=$("#teams-list"); list.innerHTML="";
   teams.forEach((t,i)=>{
@@ -2595,7 +2594,7 @@ function showTeams(mode){
       if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
       vsComputer=true;
       fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(AI_FLEETS[aiLevel]))];
-      fleetNames=[t.name,"Computer Lv"+aiLevel];
+      fleetNames=[t.name,"Computer"];
       $("#teams").classList.add("hidden"); startGame();
     };
     el.querySelector("[data-edit]").onclick=()=>editTeam(i);
@@ -2641,9 +2640,13 @@ $("#fleet-name").addEventListener("input",()=>renderBuilder());
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function aiPace(start){ const left=1000-(performance.now()-start); if (left>0) await sleep(left); }
+let aiClaims=new Set();
 async function aiTurn(){
   if (!G||G.over||G.turn!==1) return;
-  for (const ship of G.ships.filter(s=>s.owner===1&&!s.sunk)){
+  aiClaims=new Set();
+  const order=G.ships.filter(s=>s.owner===1&&!s.sunk)
+    .sort((x,y)=>(hasCrew(y,"explorer")?1:0)-(hasCrew(x,"explorer")?1:0));
+  for (const ship of order){
     if (!G||G.over||G.turn!==1) return;
     const t0=performance.now();
     await aiAct(ship);
@@ -2691,9 +2694,17 @@ async function aiAct(ship){
   if (ship.treasure.length) target=home;
   else if (cargoFree(ship)<=0) target=foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
   else {
-    const wild=G.islands.filter(i=>i.homeOf===null&&i.coins.length)
-      .sort((a,b)=>dist(ship,a)-dist(ship,b));
-    target=wild[0]||foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
+    const speed=moveSegments(ship).reduce((t,s)=>t+SEG_LEN[s],0)||140;
+    const wild=G.islands.filter(i=>i.homeOf===null&&i.coins.length&&!aiClaims.has(i.id))
+      .map(i=>{
+        const turns=dist(ship,i)/speed;
+        const foeTurns=Math.min(...foes.map(f=>dist(f,i)/(moveSegments(f).reduce((t,s)=>t+SEG_LEN[s],0)||140)),99);
+        return {i,score:i.coins.length*120 - turns*90 + (turns<foeTurns?160:-160)};
+      }).sort((a,b)=>b.score-a.score);
+    const carrier=foes.filter(f=>f.treasure.length).sort((a,b)=>dist(ship,a)-dist(ship,b))[0];
+    if (mastsUp(ship)>=4 && carrier && dist(ship,carrier)<620) target=carrier;
+    else if (wild.length && wild[0].score>-80){ target=wild[0].i; aiClaims.add(target.id); }
+    else target=foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
   }
   startMove(ship);
   let guard=0;
@@ -2711,6 +2722,8 @@ async function aiAct(ship){
         const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
         const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
         let sc=-dist(plan,target)*1.0;
+        if (plan.hit && !(plan.dockId&&target&&plan.dockId===target.id)) sc-=260;
+        if (plan.travelled<SEG_LEN[seg]*0.55) sc-=140;
         if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
         for (const foe of foes){
           const mine=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked).length;
