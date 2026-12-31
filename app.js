@@ -2756,11 +2756,11 @@ const AI_FLEETS={
  2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm025",crew:["helmsman"]}],
  3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
 };
-AI_FLEETS[3]=[{defId:"sm003",crew:["captain"]},{defId:"sm018",crew:["explorer"]},{defId:"sm021",crew:["explorer"]},{defId:"sm004",crew:["explorer","oarsman"]}]; // 20+7+5+7=39 balanced
+AI_FLEETS[3]=[{defId:"sm073",crew:["explorer"]},{defId:"sm011",crew:["captain","explorer","helmsman"]},{defId:"sm018",crew:["explorer"]},{defId:"sm027",crew:[]}]; // 13+16+7+4=40
 function loadTeams(){
   try{ const t=JSON.parse(localStorage.getItem("pirates-teams-v1")||"null");
     if (Array.isArray(t)&&t.length) return t; }catch(e){}
-  return [{name:"Harbinger's Crew",ships:JSON.parse(JSON.stringify(fleets[0]))},
+  return [{name:"Starter Fleet",ships:[{defId:"sm049",crew:["captain"]},{defId:"sm018",crew:["explorer"]},{defId:"sm016",crew:["captain"]},{defId:"sm081",crew:[]}]},
           {name:"Royal Navy",ships:[{defId:"sm041",crew:["captain"]},{defId:"sm070",crew:["helmsman"]}]}];
 }
 let teams=loadTeams();
@@ -2855,6 +2855,11 @@ renderBuilder=function(){
     teams[editTeamIdx]={name:(nameEl&&nameEl.value.trim())||teams[editTeamIdx].name,
       ships:JSON.parse(JSON.stringify(fleets[0]))};
     saveTeams(); }
+};
+$("#bm-duplicate").onclick=()=>{
+  const t=teams[editTeamIdx]; if(!t) return;
+  teams.push({name:t.name+" copy",ships:JSON.parse(JSON.stringify(fleets[0]))});
+  saveTeams(); editTeam(teams.length-1);
 };
 $("#bm-teams").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
 $("#bm-title").onclick=()=>{ $("#builder").classList.add("hidden"); showTitle(); };

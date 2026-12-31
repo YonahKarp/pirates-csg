@@ -865,3 +865,9 @@ body.builder-open .game-menu{display:none!important}
 .title-actions .big .title-ico{width:36px;height:36px;margin:0;flex:none}
 
 .mast-zone:hover{background:radial-gradient(ellipse at center,rgba(255,160,40,.55),rgba(255,160,40,.12) 60%,transparent 75%);outline:3px solid rgba(255,190,80,.95);box-shadow:0 0 24px rgba(255,170,60,.8) inset}
+
+#title .title-mute{display:flex;margin:14px auto 0;width:fit-content}
+
+.pool-ship{container-type:inline-size}
+.pool-ship .card-name h4{font-size:clamp(12px,6.2cqw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pool-ship .card-name h4{font-size:clamp(12px,6.2cqw,22px)!important}
