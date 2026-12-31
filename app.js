@@ -875,7 +875,7 @@ function renderInspector(){
   if (!ship){
     const fleetOwner=(typeof online!=="undefined"&&online)?online.myPlayer:G.turn;
     const mine = G.ships.filter(s=>s.owner===fleetOwner && !s.sunk);
-    box.innerHTML = `<div class="card"><h3>${poss(fleetOwner)} fleet</h3>
+    box.innerHTML = `<div class="card"><h3>${(typeof online!=="undefined"&&online)?"Your":poss(fleetOwner)} fleet</h3>
       ${mine.map(s=>`<div class="crewline" data-pick="${s.uid}" style="cursor:pointer">
         ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts,
         cannons ${cannonLabel(s)}${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
@@ -1083,7 +1083,7 @@ function drawNow(){
       c.fillStyle="#1d1710"; c.font="bold 42px Georgia"; c.textAlign="center";
       c.fillText(G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-19);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
-      c.fillText(poss(isle.homeOf)+" home", isle.x, isle.y+isle.r+30);
+      c.fillText(((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
       const coin = loadImg("coin-top.png");
       isle.coins.forEach((_,i)=>{
@@ -2047,22 +2047,26 @@ function diceRoll(labels,title="🎲 Fire!"){
     const ov=document.createElement("div"); ov.className="overlay dice-overlay";
     ov.innerHTML=`<div class="sheet dice-sheet"><h2>${title}</h2>
       <div class="dice-row">${labels.map((l,i)=>
-        `<div class="die-wrap"><div class="roll-die" data-i="${i}" style="animation-delay:${i*70}ms">⚅</div><div class="die-label">${l}</div></div>`).join("")}</div>
+        `<div class="die-wrap"><div class="cube-scene"><div class="cube" data-i="${i}">
+          ${[1,2,3,4,5,6].map(v=>`<div class="cube-face f${v}">${"<i></i>".repeat(v)}</div>`).join("")}
+        </div></div><div class="die-label">${l}</div></div>`).join("")}</div>
       <p class="fine">Tap the dice to roll</p></div>`;
     document.body.appendChild(ov);
     let done=false;
     if (G && G.turn===1) setTimeout(()=>ov.click(),600);
     ov.addEventListener("click",()=>{
       if (done) return; done=true;
-      const dice=[...ov.querySelectorAll(".roll-die")];
-      dice.forEach(d=>d.classList.add("spinning"));
-      const iv=setInterval(()=>dice.forEach(d=>d.textContent=DIE_FACES[Math.floor(Math.random()*6)]),70);
+      const dice=[...ov.querySelectorAll(".cube")];
+      const ROT={1:"rotateX(0deg) rotateY(0deg)",2:"rotateX(-90deg) rotateY(0deg)",
+        3:"rotateX(0deg) rotateY(90deg)",4:"rotateX(0deg) rotateY(-90deg)",
+        5:"rotateX(90deg) rotateY(0deg)",6:"rotateX(0deg) rotateY(180deg)"};
+      dice.forEach((d,i)=>{ d.style.transitionDelay=(i*90)+"ms";
+        d.style.transform="rotateX(720deg) rotateY(720deg)"; });
       sfx("dice");
       setTimeout(()=>{
-        clearInterval(iv);
-        dice.forEach((d,i)=>{ d.classList.remove("spinning"); d.classList.add("settled"); d.textContent=DIE_FACES[values[i]-1]; });
-        setTimeout(()=>{ ov.remove(); resolve(values); },650);
-      },700);
+        dice.forEach((d,i)=>{ d.style.transform=ROT[values[i]]; });
+        setTimeout(()=>{ ov.remove(); resolve(values); },800);
+      },650);
     });
   });
 }
@@ -2287,7 +2291,9 @@ async function resolveRam(ship, victim){
       `Which mast does ${def(victim).name} lose to the ram?`, victim.owner);
     victim.mastsUp[idx]=false;
     log(`🪵 ${def(victim).name} loses mast ${idx+1} to the ram.`);
-  } else log(`💢 The ram does no damage.`);
+    showToast(`💢 Ram hit — ${def(victim).name} loses a mast!`,2400);
+  } else { log(`💢 The ram does no damage.`);
+    showToast(`💢 Ram missed — rolled ${r} vs ${masts} masts`,2400); }
   if (mastsUp(victim)>0 && !fx(ship).noPin && !fx(victim).noPin){
     ship.pinnedBy=victim.uid;
     log(`📌 ${def(ship).name} is pinned against ${def(victim).name} until she moves away or is derelict.`);
@@ -3262,6 +3268,9 @@ let mastReqSeq=0; const mastPending={};
         const id=++mastReqSeq; mastPending[id]=resolve;
         onlineSend({type:"mast-req",id,shipUid:ship.uid,standing,title,text});
         log("🌐 Waiting for opponent to choose a mast…");
+        showWaiting("Waiting for opponent…","They're choosing which mast to lose.",false,true);
+        const _r=resolve; mastPending[id]=v=>{ $("#modal").classList.add("hidden");
+          $("#modal").classList.remove("center-popup"); _r(v); };
       });
     }
     return _smc(ship,standing,title,text);
@@ -3293,13 +3302,13 @@ function onlineStartGame(){
   $("#teams").classList.add("hidden");
   startGame(); onlineBroadcast();
 }
-function showWaiting(title,text,host){
+function showWaiting(title,text,host,noPick){
   $("#modal").classList.add("center-popup");
   $("#modal-title").textContent=title;
   $("#modal-body").innerHTML=`<p>${text}</p><p class="fine" id="wait-status">${host?"Waiting for opponent to join…":"Waiting for host…"}</p>`;
-  $("#modal-actions").innerHTML=`<button id="wait-pick" class="primary">Pick my team</button>`;
+  $("#modal-actions").innerHTML=noPick?"":`<button id="wait-pick" class="primary">Pick my team</button>`;
   $("#modal").classList.remove("hidden");
-  $("#wait-pick").onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); showTeams("play"); };
+  const wp=$("#wait-pick"); if (wp) wp.onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); showTeams("play"); };
 }
 function waitStatus(t){ const el=$("#wait-status"); if (el) el.textContent=t; }
 
@@ -3362,4 +3371,34 @@ function showPopup(title,html,buttons){
     });
     $("#modal").classList.remove("hidden");
   });
+}
+
+/* Turn-shift toast + ding; no undo online */
+let lastTurnSeen=null;
+function turnToast(){
+  if (!G||G.phase!=="play") return;
+  if (lastTurnSeen===G.turn) return;
+  const first=lastTurnSeen===null;
+  lastTurnSeen=G.turn;
+  if (first) return;
+  const mine=!online||G.turn===online.myPlayer;
+  let el=$("#turn-toast");
+  if (!el){ el=document.createElement("div"); el.id="turn-toast"; document.body.appendChild(el); }
+  el.textContent=mine?"⚓ Your turn!":"Opponent's turn";
+  el.className="show"+(mine?" mine":"");
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2200);
+  if (mine) sfx("turn");
+}
+(function(){
+  const _uc=updateChrome;
+  updateChrome=function(){ _uc(); turnToast();
+    const ub=$("#btn-undo"); if (ub&&online) ub.disabled=true; };
+  const _undo=undo;
+  undo=function(){ if (online) return; return _undo(); };
+})();
+function showToast(text,ms){
+  let el=$("#turn-toast");
+  if (!el){ el=document.createElement("div"); el.id="turn-toast"; document.body.appendChild(el); }
+  el.textContent=text; el.className="show";
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),ms||2000);
 }
