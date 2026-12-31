@@ -732,8 +732,11 @@ function poseCollides(ship, x, y, heading){
   return null;
 }
 function lineBlocked(from, to, ignoreShip, alsoIgnore){
-  for (const isle of G.islands)
-    if (segPointDist(isle, from, to) < isle.r*0.92) return true;
+  for (const isle of G.islands){
+    if (alsoIgnore && alsoIgnore.dockedId===isle.id) continue;
+    if (ignoreShip && ignoreShip.dockedId===isle.id) continue;
+    if (segPointDist(isle, from, to) < isle.r*0.72) return true;
+  }
   for (const o of G.ships){
     if (o.sunk || o===ignoreShip || o===alsoIgnore) continue;
     const [a,b]=hullSeg(o);
@@ -1095,9 +1098,9 @@ function drawNow(){
   if (G.mode==="shoot" && s){
     for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
       c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
-      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+60,0,7); c.stroke(); c.setLineDash([]);
+      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+26,0,7); c.stroke(); c.setLineDash([]);
       c.fillStyle="#ffe9a8"; c.font="bold 24px Georgia"; c.textAlign="center";
-      c.fillText(label, s.x, s.y-r-68);
+      c.fillText(label, s.x, s.y-r-34);
     }
   }
   // move preview — uses the exact same sailPlan as the actual move,
@@ -1918,7 +1921,7 @@ function cannonShots(ship, target){
     const rank=+c[0], from=mastPos(ship,i);
     const [a,b]=hullSeg(target);
     const range = SEG_LEN[c[1]] * (e.doubleRange?2:1);
-    const inRange = segPointDist(from,a,b) <= range + shipRadius(target)*0.4;
+    const inRange = segPointDist(from,a,b) <= range + shipRadius(target);
     let blocked = e.noBlockLoF ? false
       : lineBlocked(from, {x:target.x,y:target.y}, target, ship);
     if (te.lRangeImmune && c[1]==="L") blocked=true;
