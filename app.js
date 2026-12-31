@@ -1124,14 +1124,11 @@ function drawNow(){
   if (G.mode==="move" && G.moveCtx && mouseWorld && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
     if (ship && seg && !ship.ghost){
-      const bow = bowPos(ship);
-      const dx=mouseWorld.x-bow.x, dy=mouseWorld.y-bow.y;
-      const d=Math.hypot(dx,dy)||1, step=Math.min(d, SEG_LEN[seg]);
-      const h=clampHeading(ship, Math.atan2(dy,dx));
-      const end={x:bow.x+Math.cos(h)*step, y:bow.y+Math.sin(h)*step};
-      for (const isle of G.islands)
-        if (dist(end,isle) <= isle.r+14 && isle.homeOf!==1-ship.owner)
-          dockingIds.add(isle.id);
+      const plan=sailPlan(ship,seg,mouseWorld);
+      if (plan && plan.travelled>0 && (plan.hit || G.moveCtx.idx>=G.moveCtx.segments.length-1))
+        for (const isle of G.islands)
+          if (dist(plan.nb,isle) <= isle.r+14 && isle.homeOf!==1-ship.owner)
+            dockingIds.add(isle.id);
     }
   }
   // islands
@@ -1207,10 +1204,6 @@ function drawNow(){
         c.beginPath(); c.moveTo(bow.x,bow.y); c.lineTo(plan.nb.x,plan.nb.y); c.stroke(); c.setLineDash([]);
         c.fillStyle="#ffe9a8"; c.beginPath(); c.arc(plan.nb.x,plan.nb.y,9,0,7); c.fill();
         const [slen,swid]=SHIP_DIMS[def(ship).masts];
-        const dockIsle=G.islands.find(i=>{const g={...ship,x:plan.x,y:plan.y,heading:plan.heading};
-          return bowTouchesIsland(g,i) && i.homeOf!==1-ship.owner;});
-        if (dockIsle && (plan.hit || G.moveCtx.idx>=G.moveCtx.segments.length-1)){ c.strokeStyle="#4dff6a"; c.lineWidth=6/cam.scale;
-          c.beginPath(); c.arc(dockIsle.x,dockIsle.y,dockIsle.r+16,0,7); c.stroke(); }
         c.strokeStyle = plan.travelled<=0 ? "#ff7a6b" : "#9fe8a9"; c.lineWidth=3.5/cam.scale;
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
@@ -1448,6 +1441,7 @@ const SFX_CLIPS = {
   win: [["win"], 0.95],
   lose: [["lose"], 0.95],
   ghost: [["select"], 0.7],
+  crewkill: [["crewkill"], 1.0],
 };
 /* Looping sea ambience under everything, tied to the SFX volume. */
 let seaEl = null;
@@ -2350,7 +2344,7 @@ async function applyHits(ship, target, hits){
   if (fx(ship).crewKillOnHit && !ship.crewKillUsed && target.crew.length){
     ship.crewKillUsed=true;
     const lost = target.crew.splice(Math.floor(Math.random()*target.crew.length),1)[0];
-    log(`⚔️ ${def(ship).name} also eliminates ${crewDef(lost).name} from ${def(target).name}.`);
+    sfx("crewkill"); log(`⚔️ ${def(ship).name} also eliminates ${crewDef(lost).name} from ${def(target).name}.`);
   }
   if (fx(ship).cargoKillOnHit && target.treasure.length){
     const lost=target.treasure.splice(Math.floor(Math.random()*target.treasure.length),1)[0];
@@ -2460,15 +2454,16 @@ async function resolveRam(ship, victim){
   let boarder=null;
   const turnShip = ship.owner===G.turn ? ship : victim;
   const otherShip = turnShip===ship ? victim : ship;
+  const mastLine=`<p class="cargo-big">${def(ship).name}: <b>${mastsUp(ship)}</b> masts &nbsp;vs&nbsp; ${def(victim).name}: <b>${mastsUp(victim)}</b> masts</p>`;
   const aiBoards = t => mastsUp(t) >= mastsUp(t===ship?victim:ship) ||
     ((t===ship?victim:ship).treasure.length > 0 && cargoFree(t) > 0);
   if (isComputer(turnShip.owner) ? aiBoards(turnShip) : await showModal("Boarding party?",
       `${PLAYER_NAMES[turnShip.owner]} (${def(turnShip).name}): initiate a boarding party?
-       Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`,
+       Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`+mastLine,
       [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=turnShip;
   else if (isComputer(otherShip.owner) ? aiBoards(otherShip) : await showModal("Boarding party?",
-      `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`,
+      `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`+mastLine,
       [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=otherShip;
   if (!boarder) return;
@@ -2515,11 +2510,20 @@ async function resolveBoarding(ship, victim, boarder){
   if (choice==="crew"){
     const idx = loser.crew.length===1 ? 0
       : isComputer(loser.owner) ? loser.crew.reduce((bi,id,i)=>crewDef(id).pts<crewDef(loser.crew[bi]).pts?i:bi,0)
-      : await showModal("Crew eliminated",
-      `${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.`,
-      loser.crew.map((id,i)=>({label:crewDef(id).name,value:i})));
+      : await new Promise(resolve=>{
+          $("#modal-title").textContent="Crew eliminated";
+          $("#modal-body").innerHTML=`<p>${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.</p>
+            <div class="crewlist" style="margin-top:10px">${loser.crew.map((id,i)=>{
+              const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
+              return `<span class="crew-square crew-pick" data-i="${i}" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+            }).join("")}</div>`;
+          $("#modal-actions").innerHTML="";
+          document.querySelectorAll(".crew-pick").forEach(el=>el.onclick=()=>{
+            $("#modal").classList.add("hidden"); resolve(+el.dataset.i); });
+          $("#modal").classList.remove("hidden");
+        });
     const lost=loser.crew.splice(idx,1)[0];
-    log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
+    sfx("crewkill"); log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
   } else if (choice==="treasure"){
     const idx = loser.treasure.length===1 ? 0
       : isComputer(winner.owner) ? loser.treasure.indexOf(Math.max(...loser.treasure))
@@ -3382,26 +3386,36 @@ document.addEventListener("mouseover",e=>{
 function showMastChoice(ship, standing, title, text){
   return new Promise(resolve=>{
     const d=def(ship), n=d.masts;
-    const W=320,H=190, hullY=150;
-    const xs=i=> n===1?W/2: 46+ (W-92)*(i/(n-1)); // fore -> aft left to right? bow right
+    const W=340,H=210, hullY=162;
+    const xs=i=> n===1?W/2: 58+ (W-116)*(i/(n-1));
     const mastSvg=d.cannons.map((c,i)=>{
       const x=W-xs(i), up=ship.mastsUp[i], can=standing.includes(i);
-      const top=34+((i%2)*10);
-      return `<g class="mast-pick ${can?"can":""} ${up?"":"lost"}" data-mast="${i}" opacity="${up?1:.28}">
-        <line x1="${x}" y1="${hullY}" x2="${x}" y2="${top}" stroke="#8a6a42" stroke-width="5"/>
-        <path d="M ${x-24} ${top+12} Q ${x} ${top+30} ${x+24} ${top+12} L ${x+19} ${top+62} Q ${x} ${top+76} ${x-19} ${top+62} Z"
-          fill="${can?"#f3e6c8":"#b8ab90"}" stroke="#7a5c33" stroke-width="2"/>
-        <text x="${x}" y="${top+48}" text-anchor="middle" font-size="17" font-weight="bold" fill="#5a3d1a">${c}</text>
-        ${can?`<circle cx="${x}" cy="${top+40}" r="34" fill="transparent"/>`:""}
+      const top=26+((i%2)*8);
+      return `<g class="mast-pick ${can?"can":""} ${up?"":"lost"}" data-mast="${i}" opacity="${up?1:.25}">
+        <line x1="${x}" y1="${hullY-6}" x2="${x}" y2="${top}" stroke="#6e4f2a" stroke-width="5" stroke-linecap="round"/>
+        <line x1="${x-27}" y1="${top+10}" x2="${x+27}" y2="${top+10}" stroke="#6e4f2a" stroke-width="4" stroke-linecap="round"/>
+        <line x1="${x-21}" y1="${top+64}" x2="${x+21}" y2="${top+64}" stroke="#6e4f2a" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M ${x-25} ${top+11} Q ${x} ${top+30} ${x+25} ${top+11} L ${x+20} ${top+63} Q ${x} ${top+79} ${x-20} ${top+63} Z"
+          fill="${can?"#f6ead0":"#b8ab90"}" stroke="#8a6a42" stroke-width="2"/>
+        <path d="M ${x-25} ${top+11} Q ${x} ${top+30} ${x+25} ${top+11} L ${x+23} ${top+30} Q ${x} ${top+46} ${x-23} ${top+30} Z"
+          fill="rgba(255,255,255,.45)"/>
+        <text x="${x}" y="${top+52}" text-anchor="middle" font-size="17" font-weight="bold" fill="#5a3d1a">${c}</text>
+        ${can?`<circle cx="${x}" cy="${top+42}" r="36" fill="transparent"/>`:""}
       </g>`;
     }).join("");
     $("#modal-title").textContent=title;
     $("#modal-body").innerHTML=`<p>${text}</p>
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;display:block;margin:0 auto">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:360px;display:block;margin:0 auto">
+        <path d="M 6 ${hullY+34} q 22 -10 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0" fill="none" stroke="#3d7ea6" stroke-width="4" stroke-linecap="round" opacity=".8"/>
         ${mastSvg}
-        <path d="M 18 ${hullY-14} L ${W-30} ${hullY-14} L ${W-8} ${hullY-34} L ${W-44} ${hullY+22} L 52 ${hullY+22} Z"
-          fill="#6b4423" stroke="#3d2612" stroke-width="3"/>
-        <text x="${W-16}" y="${hullY-42}" font-size="13" fill="#c9ab72">bow →</text>
+        <line x1="${W-34}" y1="${hullY-26}" x2="${W-2}" y2="${hullY-58}" stroke="#6e4f2a" stroke-width="5" stroke-linecap="round"/>
+        <path d="M 26 ${hullY-34} L 58 ${hullY-34} L 62 ${hullY-8} L 30 ${hullY-8} Z" fill="#7a5228" stroke="#3d2612" stroke-width="2.5"/>
+        <path d="M 18 ${hullY-16} L ${W-36} ${hullY-16} Q ${W-8} ${hullY-30} ${W-22} ${hullY+2}
+                 Q ${W-60} ${hullY+30} ${W/2} ${hullY+30} Q 60 ${hullY+30} 34 ${hullY+6} Z"
+          fill="#7a4a22" stroke="#3d2612" stroke-width="3"/>
+        <path d="M 22 ${hullY-4} L ${W-40} ${hullY-4}" stroke="#c9a24b" stroke-width="3"/>
+        ${[0,1,2,3,4].map(i=>`<circle cx="${86+i*44}" cy="${hullY+10}" r="5" fill="#2c1a0c" stroke="#c9a24b" stroke-width="1.6"/>`).join("")}
+        <text x="${W-8}" y="${hullY-66}" text-anchor="end" font-size="13" fill="#c9ab72">bow →</text>
       </svg>
       <p class="fine">Click a mast to remove it.</p>`;
     $("#modal-actions").innerHTML="";

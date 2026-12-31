@@ -840,3 +840,6 @@ body.builder-open .game-menu{display:none!important}
 .cargo-big{font-size:22px;text-align:center}
 .cargo-big b{font-size:34px;color:#ffd76a}
 .coin.cant{filter:grayscale(1) brightness(.45);opacity:.55;cursor:not-allowed}
+
+.crew-pick{cursor:pointer;width:64px;height:64px}
+.crew-pick:hover{outline:3px solid #ffd76a;transform:translateY(-3px)}
