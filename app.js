@@ -1332,16 +1332,15 @@ const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 const jitter = (amt=0.04) => 1 + (Math.random()*2-1)*amt;
 /* name -> [clip variants, gain]; variants + pitch jitter keep repeats fresh */
 const SFX_CLIPS = {
-  cannon: [["cannon1","cannon2","cannon3"], 1.0],
+  cannon: [["cannon1","cannon3"], 1.0],
   explosion: [["explosion"], 1.0],
   hit: [["hit1","hit2"], 0.95],
   mast: [["mast"], 0.9],
-  miss: [["miss1","miss2"], 0.85],
+  miss: [["splash"], 0.9],
   board: [["board1","board2"], 0.9],
   dice: [["dice1","dice2","dice3"], 0.9],
   sail: [["sail"], 0.8],
   dock: [["dock"], 0.9],
-  creak: [["creak"], 0.7],
   coin: [["coin"], 0.9],
   loot: [["loot"], 0.9],
   repair: [["repair"], 0.9],
@@ -1353,7 +1352,7 @@ const SFX_CLIPS = {
   undo: [["undo"], 0.8],
   turn: [["turn"], 0.75],
   win: [["win"], 0.95],
-  ghost: [["ghost"], 0.8],
+  ghost: [["select"], 0.7],
 };
 /* Looping sea ambience under everything, tied to the SFX volume. */
 let seaEl = null;
@@ -1372,11 +1371,10 @@ function startSea(){
 function selectSound(d){
   if (!AC || muted) return;
   if (typeof volSfx!=="undefined" && volSfx<=0) return;
-  if (d.creature){ playSample("ghost",{rate:0.55,gain:0.9}) || sfxSynth("ghost"); return; }
+  if (d.creature){ playSample("select",{rate:0.55,gain:0.9}); return; }
   const size = Math.min(6, d.masts||3);
-  // wooden tok, deeper for bigger ships; a faint hull creak on the big ones
+  // wooden tok, deeper for bigger ships
   const ok = playSample("select",{rate:1.28-size*0.09, gain:0.85});
-  if (size>=4) setTimeout(()=>playSample("creak",{rate:0.85,gain:0.35}),90);
   if (!ok) sfxSynth("select");
 }
 function sfxSynth(name){

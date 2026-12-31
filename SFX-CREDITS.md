@@ -19,7 +19,7 @@ required; it is given here with thanks. Build script:
 - **Joseph Sardin / BigSoundBank.com** — field recordings: explosions
   #1806–#1808 (cannon thump), big splash #1521 (miss), sword #0129,
   dice on wooden table #0581/#0582, coins #0193, parquet creak #3056,
-  small bell #0294 (ship's bell), sea waves #0266 (ambient loop),
+  small bell #0294 (ship's bell), sea waves #0266 (ambient loop)
   sword whoosh #0572 (ghost)
 
 Licence for all of the above: CC0 1.0 Universal —
