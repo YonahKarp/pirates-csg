@@ -68,7 +68,7 @@ function rotX(a){ const m=I(),c=Math.cos(a),s=Math.sin(a); m[5]=c;m[6]=s;m[9]=-s
 function rotZ(a){ const m=I(),c=Math.cos(a),s=Math.sin(a); m[0]=c;m[1]=s;m[4]=-s;m[5]=c; return m; }
 function ortho(w,h){ const m=I(); m[0]=2/w;m[5]=-2/h;m[10]=-0.001;m[12]=-1;m[13]=1; return m; }
 
-function drawShipGL(id,mastsUp,matrix,alpha){
+function drawShipGL(id,mastsUp,matrix,alpha,skipBase){
   const type=data.types[id]; if(!type) return false;
   const gm=geom(type), tx=tex(id); if(!tx.ready) return false;
   const g=gl.g;
@@ -83,7 +83,7 @@ function drawShipGL(id,mastsUp,matrix,alpha){
   const drawGroup=k=>{ const gr=gm.groups[k]; if(!gr) return;
     g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,gr.buf);
     g.drawElements(g.TRIANGLES,gr.count,g.UNSIGNED_INT,0); };
-  drawGroup('base');
+  if(!skipBase) drawGroup('base');
   mastsUp.forEach((up,i)=>{ if(up) drawGroup('m'+i); });
   return true;
 }
@@ -127,8 +127,8 @@ window.Ships3D={
     return ok;
   },
   // builder preview: one ship, drag to rotate
-  preview(cv,id){
-    load(); if(!data){ setTimeout(()=>this.preview(cv,id),300); return; }
+  preview(cv,id,mastsUp,highlight){
+    load(); if(!data){ setTimeout(()=>this.preview(cv,id,mastsUp,highlight),300); return; }
     if(!cv._gl){ cv._gl=initGL(cv); cv._az=-0.6; cv._el=-0.9;
       let drag=null;
       cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId); });
@@ -154,7 +154,9 @@ window.Ships3D={
     m=mul(m,rotX(cv._el));
     m=mul(m,rotZ(cv._az));
     const masts=data.types[id]==='one_mast'?1:parseInt({two_mast:2,three_mast:3,three_large:3,four_mast:4,five_mast:5}[data.types[id]]);
-    drawShipGL(id,Array(masts).fill(true),m,1);
+    drawShipGL(id,mastsUp||Array(masts).fill(true),m,1);
+    if(highlight!=null){ const only=Array(masts).fill(false); only[highlight]=true;
+      const big=mul(m,scale(1.04)); drawShipGL(id,only,big,0.9,true); }
     gl=saveGl; if(gl) useCtx(gl);
   }
 };

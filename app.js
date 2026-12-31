@@ -3385,43 +3385,29 @@ document.addEventListener("mouseover",e=>{
 function showMastChoice(ship, standing, title, text){
   return new Promise(resolve=>{
     const d=def(ship), n=d.masts;
-    const W=340,H=210, hullY=162;
-    const xs=i=> n===1?W/2: 58+ (W-116)*(i/(n-1));
-    const mastSvg=d.cannons.map((c,i)=>{
-      const x=W-xs(i), up=ship.mastsUp[i], can=standing.includes(i);
-      const top=26+((i%2)*8);
-      return `<g class="mast-pick ${can?"can":""} ${up?"":"lost"}" data-mast="${i}" opacity="${up?1:.25}">
-        <line x1="${x}" y1="${hullY-6}" x2="${x}" y2="${top}" stroke="#6e4f2a" stroke-width="5" stroke-linecap="round"/>
-        <line x1="${x-27}" y1="${top+10}" x2="${x+27}" y2="${top+10}" stroke="#6e4f2a" stroke-width="4" stroke-linecap="round"/>
-        <line x1="${x-21}" y1="${top+64}" x2="${x+21}" y2="${top+64}" stroke="#6e4f2a" stroke-width="3.5" stroke-linecap="round"/>
-        <path d="M ${x-25} ${top+11} Q ${x} ${top+30} ${x+25} ${top+11} L ${x+20} ${top+63} Q ${x} ${top+79} ${x-20} ${top+63} Z"
-          fill="${can?"#f6ead0":"#b8ab90"}" stroke="#8a6a42" stroke-width="2"/>
-        <path d="M ${x-25} ${top+11} Q ${x} ${top+30} ${x+25} ${top+11} L ${x+23} ${top+30} Q ${x} ${top+46} ${x-23} ${top+30} Z"
-          fill="rgba(255,255,255,.45)"/>
-        <text x="${x}" y="${top+52}" text-anchor="middle" font-size="17" font-weight="bold" fill="#5a3d1a">${c}</text>
-        ${can?`<circle cx="${x}" cy="${top+42}" r="36" fill="transparent"/>`:""}
-      </g>`;
-    }).join("");
     $("#modal-title").textContent=title;
+    const zones=d.cannons.map((c,i)=>{
+      const left=n===1?38:8+ (84-16)*(i/(n-1));
+      const can=standing.includes(i);
+      return can?`<div class="mast-zone" data-mast="${i}" title="Remove mast ${i+1} (${c})"
+        style="left:${left-8}%;width:16%"><span>${c}</span></div>`:"";
+    }).join("");
     $("#modal-body").innerHTML=`<p>${text}</p>
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:360px;display:block;margin:0 auto">
-        <path d="M 6 ${hullY+34} q 22 -10 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0" fill="none" stroke="#3d7ea6" stroke-width="4" stroke-linecap="round" opacity=".8"/>
-        ${mastSvg}
-        <line x1="${W-34}" y1="${hullY-26}" x2="${W-2}" y2="${hullY-58}" stroke="#6e4f2a" stroke-width="5" stroke-linecap="round"/>
-        <path d="M 26 ${hullY-34} L 58 ${hullY-34} L 62 ${hullY-8} L 30 ${hullY-8} Z" fill="#7a5228" stroke="#3d2612" stroke-width="2.5"/>
-        <path d="M 18 ${hullY-16} L ${W-36} ${hullY-16} Q ${W-8} ${hullY-30} ${W-22} ${hullY+2}
-                 Q ${W-60} ${hullY+30} ${W/2} ${hullY+30} Q 60 ${hullY+30} 34 ${hullY+6} Z"
-          fill="#7a4a22" stroke="#3d2612" stroke-width="3"/>
-        <path d="M 22 ${hullY-4} L ${W-40} ${hullY-4}" stroke="#c9a24b" stroke-width="3"/>
-        ${[0,1,2,3,4].map(i=>`<circle cx="${86+i*44}" cy="${hullY+10}" r="5" fill="#2c1a0c" stroke="#c9a24b" stroke-width="1.6"/>`).join("")}
-        <text x="${W-8}" y="${hullY-66}" text-anchor="end" font-size="13" fill="#c9ab72">bow →</text>
-      </svg>
-      <p class="fine">Click a mast to remove it.</p>`;
+      <div class="mast3d-wrap">
+        <canvas id="mast3d-cv" style="width:100%;height:230px;display:block"></canvas>
+        ${zones}
+      </div>
+      <p class="fine">Hover a mast to highlight it, click to remove it. Bow is to the right.</p>`;
     $("#modal-actions").innerHTML="";
     $("#modal").classList.remove("hidden");
-    $("#modal-body").querySelectorAll(".mast-pick.can").forEach(g=>{
-      g.style.cursor="pointer";
-      g.onclick=()=>{ $("#modal").classList.add("hidden"); resolve(+g.dataset.mast); };
+    const cv=$("#mast3d-cv");
+    const draw3d=hl=>{ if(window.Ships3D){ cv._az=1.57; cv._el=-0.35; cv._zoom=1.25;
+      Ships3D.preview(cv,d.id,ship.mastsUp,hl); } };
+    requestAnimationFrame(()=>draw3d(null));
+    $("#modal-body").querySelectorAll(".mast-zone").forEach(z=>{
+      z.onmouseenter=()=>draw3d(+z.dataset.mast);
+      z.onmouseleave=()=>draw3d(null);
+      z.onclick=()=>{ $("#modal").classList.add("hidden"); resolve(+z.dataset.mast); };
     });
   });
 }
