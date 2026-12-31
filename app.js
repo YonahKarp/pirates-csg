@@ -614,7 +614,6 @@ function loadPresets(){
 function placeIslands(){
   const layouts=[
     [[.5,.21],[.16,.5],[.38,.5],[.62,.5],[.84,.5],[.5,.79]],
-    [[.58,.21],[.53,.34],[.43,.47],[.59,.47],[.49,.63],[.43,.79]],
   ];
   const layout=layouts[Math.floor(Math.random()*layouts.length)];
   return layout.map((pos,i)=>({ id:"isle"+i,
@@ -887,7 +886,7 @@ function renderInspector(){
       <span>${ico("cargo")} <b>${cargoUsed(ship)}/${d.cargo}</b></span>
       <span>🪙 Treasure aboard <b>${ship.treasure.length}</b></span></div>
     <div class="masts">${ico("cannon")}${d.cannons.map((c,i)=>
-      `<span class="mast-die ${ship.mastsUp[i]?"":"lost"}" title="Mast ${i+1}: ${c}${ship.mastsUp[i]?"":" (lost)"}">${dieHtml(c)}</span>`).join("")}</div>
+      `<span class="mast-die ${ship.mastsUp[i]?"":"lost"}" data-mast="${i}" data-ship="${ship.uid}" title="Mast ${i+1}: ${c}${ship.mastsUp[i]?"":" (lost)"}">${dieHtml(c)}</span>`).join("")}</div>
     ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
     ${ship.crew.length?`<div>${ship.crew.map(id=>{const c=crewDef(id);
       return `<div class="crewline"><img src="${crewImg(d.faction,id)}" alt=""
@@ -2981,5 +2980,38 @@ function applyVolumes(){
     const bl=$("#btn-log"), bn=$("#btn-new");
     if (bl) bl.style.display=inGame?"":"none";
     if (bn) bn.style.display=inGame?"":"none";
+  };
+})();
+
+/* Hover a mast die in sidebar: arcs to anything that cannon can hit */
+let hoverMast=null;
+document.addEventListener("mouseover",e=>{
+  const el=e.target.closest&&e.target.closest(".mast-die");
+  const next=el?{ship:+el.dataset.ship,mast:+el.dataset.mast}:null;
+  if (JSON.stringify(next)!==JSON.stringify(hoverMast)){ hoverMast=next; draw(); }
+});
+(function(){
+  const _drawFx=drawFxAnims;
+  drawFxAnims=function(c){
+    _drawFx(c);
+    if (!hoverMast||!G) return;
+    const ship=shipById(hoverMast.ship); if(!ship||ship.sunk) return;
+    const from=mastPos(ship,hoverMast.mast);
+    for (const foe of G.ships){
+      if (foe.owner===ship.owner||foe.sunk) continue;
+      const shot=cannonShots(ship,foe).find(s=>s.mast===hoverMast.mast&&s.inRange&&!s.blocked);
+      if (!shot) continue;
+      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
+      c.strokeStyle="rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
+      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
+      const ang=Math.atan2(foe.y-my,foe.x-mx);
+      c.fillStyle="#ff963c"; c.beginPath();
+      c.moveTo(foe.x,foe.y);
+      c.lineTo(foe.x-Math.cos(ang-0.45)*24,foe.y-Math.sin(ang-0.45)*24);
+      c.lineTo(foe.x-Math.cos(ang+0.45)*24,foe.y-Math.sin(ang+0.45)*24);
+      c.closePath(); c.fill();
+      c.font="bold 26px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
+      c.fillText(shot.label,mx,my-8);
+    }
   };
 })();
