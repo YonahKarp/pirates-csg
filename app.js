@@ -1196,7 +1196,11 @@ function drawNow(){
   if (window.Ships3D) Ships3D.drawOcean(canvas, {...cam, flip:viewFlip()}, ordered.filter(s=>!s.sunk).map(s=>({
     id:def(s).id, x:s.rx??s.x, y:s.ry??s.y, heading:s.rh??s.heading,
     len:SHIP_DIMS[def(s).masts][0], mastsUp:s.mastsUp,
-    alpha:(G.phase==="play"&&s.owner===G.turn&&s.actionUsed&&!s.captainShootPending)?0.45:(s.ghost?0.55:1)})));
+    alpha:(G.phase==="play"&&s.owner===G.turn&&s.actionUsed&&!s.captainShootPending)?0.45:(s.ghost?0.55:1)}))
+    .concat((window.__sinking=(window.__sinking||[]).filter(s=>performance.now()-s.t0<2600)).map(s=>{
+      const k=(performance.now()-s.t0)/2600, fs=viewFlip()?-1:1;
+      return {id:s.id,x:s.x,y:s.y+fs*84*k,heading:s.heading+(k*0.22),len:s.len*(1-0.38*k),
+        mastsUp:s.mastsUp,alpha:Math.max(0,1-k*1.15)}; })));
   // FX/arcs on an overlay canvas above the 3D ships
   if (!drawNow.fxCv){
     drawNow.fxCv=document.createElement("canvas");
@@ -1295,16 +1299,16 @@ function drawShip(c, ship){
   // derelict: animated smoke rising off the wreck
   if (isDerelict(ship)){
     const now = performance.now()/1000;
-    for (let i=0;i<7;i++){
-      const ph = (now*0.22 + i/7 + (ship.uid%5)*0.13) % 1;
-      const sx = ship.x + Math.sin(ph*5+ship.uid)*14 + ph*46;
-      const sy = ship.y - 14 - ph*118;
-      const r = 13 + ph*40;
-      const a = 0.34*(1-ph)*(0.4+0.6*Math.min(1,ph*4));
+    for (let i=0;i<12;i++){
+      const ph = (now*0.16 + i/12 + (ship.uid%5)*0.13) % 1;
+      const sx = ship.x + Math.sin(ph*5+ship.uid+i)*22 + ph*72;
+      const sy = ship.y - 18 - ph*190;
+      const r = 24 + ph*82;
+      const a = 0.58*(1-ph)*(0.4+0.6*Math.min(1,ph*4));
       const g = c.createRadialGradient(sx,sy,0,sx,sy,r);
-      g.addColorStop(0,`rgba(52,50,52,${a})`);
-      g.addColorStop(0.65,`rgba(80,78,80,${a*0.55})`);
-      g.addColorStop(1,"rgba(90,88,90,0)");
+      g.addColorStop(0,`rgba(24,22,24,${a})`);
+      g.addColorStop(0.6,`rgba(44,42,44,${a*0.6})`);
+      g.addColorStop(1,"rgba(60,58,60,0)");
       c.fillStyle=g;
       c.beginPath(); c.arc(sx,sy,r,0,7); c.fill();
     }
@@ -2337,6 +2341,11 @@ async function sinkShip(ship, target){
     log(`👻 ${def(target).name} is Eternal — instead of sinking she appears derelict at her home island. Her treasure is lost.`);
   } else {
     target.sunk=true; target.dockedId=null;
+    (window.__sinking=window.__sinking||[]).push({id:def(target).id,x:target.x,y:target.y,
+      heading:target.heading,mastsUp:[...target.mastsUp],len:SHIP_DIMS[def(target).masts][0],t0:performance.now()});
+    fxAnims.push({kind:"sinkfoam",x:target.x,y:target.y,t0:performance.now(),dur:2600});
+    if (typeof online!=="undefined"&&online) onlineSend({type:"fx-sink",id:def(target).id,x:target.x,y:target.y,heading:target.heading,mastsUp:target.mastsUp,len:SHIP_DIMS[def(target).masts][0]});
+    draw();
     if (fx(ship).repairOnSink && mastsUp(ship)<def(ship).masts){
       ship.mastsUp[ship.mastsUp.indexOf(false)]=true;
       log(`🔨 ${def(ship).name} repairs a mast after sinking ${def(target).name}.`);
@@ -2361,6 +2370,10 @@ async function resolveRam(ship, victim){
   const [r]=await diceRoll([`Ram vs ${mastsUp(victim)} masts`],"💢 Ram!");
   const masts=mastsUp(victim);
   sfx("ram");
+  { const bow=bowPos(ship);
+    fxAnims.push({kind:"splinter",x:(bow.x+victim.x)/2,y:(bow.y+victim.y)/2,t0:performance.now(),dur:900});
+    if (typeof online!=="undefined"&&online) onlineSend({type:"fx-splinter",x:(bow.x+victim.x)/2,y:(bow.y+victim.y)/2});
+    draw(); }
   log(`💢 ${def(ship).name} rams ${def(victim).name}! Ram roll 🎲<span class="dice">${r}</span> vs ${masts} mast(s) remaining.`);
   if (fx(victim).ramProof) log(`🛡️ Ramming cannot eliminate ${def(victim).name}'s masts.`);
   else if (fx(ship).keywords.has("Galley")) log(`🛶 ${def(ship).name} is a Galley — her ram eliminates no mast.`);
@@ -3011,25 +3024,92 @@ function drawFxAnims(c){
   const now=performance.now();
   fxAnims=fxAnims.filter(f=>now-f.t0<f.dur);
   for (const f of fxAnims){
-    const k=(now-f.t0)/f.dur;
+    const k=(now-f.t0)/f.dur, seed=f.seed||(f.seed=Math.random()*100);
     if (f.kind==="ball"){
-      const x=f.from.x+(f.to.x-f.from.x)*k, y=f.from.y+(f.to.y-f.from.y)*k-Math.sin(k*Math.PI)*36;
-      c.fillStyle="rgba(255,220,150,.85)"; c.beginPath(); c.arc(f.from.x,f.from.y,16*(1-k)+4,0,7); c.fill();
-      c.fillStyle="#1a1a1a"; c.beginPath(); c.arc(x,y,7,0,7); c.fill();
-      c.strokeStyle="rgba(255,255,255,.35)"; c.lineWidth=3;
-      c.beginPath(); c.moveTo(f.from.x,f.from.y); c.quadraticCurveTo((f.from.x+f.to.x)/2,(f.from.y+f.to.y)/2-36,x,y); c.stroke();
+      const x=f.from.x+(f.to.x-f.from.x)*k, y=f.from.y+(f.to.y-f.from.y)*k-Math.sin(k*Math.PI)*54;
+      // muzzle flash + smoke
+      if(k<0.45){ const fk=1-k/0.45;
+        const g=c.createRadialGradient(f.from.x,f.from.y,2,f.from.x,f.from.y,64*fk+14);
+        g.addColorStop(0,`rgba(255,240,190,${0.95*fk})`); g.addColorStop(0.4,`rgba(255,150,40,${0.7*fk})`);
+        g.addColorStop(1,"rgba(255,80,0,0)");
+        c.fillStyle=g; c.beginPath(); c.arc(f.from.x,f.from.y,64*fk+14,0,7); c.fill();
+        for(let i=0;i<6;i++){ const a=seed+i*1.05;
+          c.fillStyle=`rgba(210,205,195,${0.35*fk})`; c.beginPath();
+          c.arc(f.from.x+Math.cos(a)*(18+k*70),f.from.y+Math.sin(a)*(12+k*44)-k*30,10+k*26,0,7); c.fill(); } }
+      // smoke trail
+      for(let i=1;i<=7;i++){ const kk=Math.max(0,k-i*0.035);
+        const tx=f.from.x+(f.to.x-f.from.x)*kk, ty=f.from.y+(f.to.y-f.from.y)*kk-Math.sin(kk*Math.PI)*54;
+        c.fillStyle=`rgba(220,215,205,${0.20*(1-i/8)})`; c.beginPath(); c.arc(tx,ty,5+i*2.4,0,7); c.fill(); }
+      c.strokeStyle="rgba(255,255,255,.4)"; c.lineWidth=4;
+      c.beginPath(); c.moveTo(f.from.x,f.from.y);
+      c.quadraticCurveTo((f.from.x+f.to.x)/2,(f.from.y+f.to.y)/2-54,x,y); c.stroke();
+      const bg=c.createRadialGradient(x-4,y-4,1,x,y,14);
+      bg.addColorStop(0,"#6a6a6a"); bg.addColorStop(0.5,"#222"); bg.addColorStop(1,"#000");
+      c.fillStyle=bg; c.beginPath(); c.arc(x,y,13,0,7); c.fill();
     } else if (f.kind==="boom"){
-      const r=14+k*52;
-      c.fillStyle=`rgba(255,${140+Math.floor(80*(1-k))},40,${0.85*(1-k)})`;
-      c.beginPath(); c.arc(f.x,f.y,r,0,7); c.fill();
-      c.fillStyle=`rgba(90,60,40,${0.5*(1-k)})`;
-      c.beginPath(); c.arc(f.x,f.y-r*0.5,r*0.7,0,7); c.fill();
+      const r=26+k*118;
+      // shock ring
+      c.strokeStyle=`rgba(255,210,130,${0.75*(1-k)})`; c.lineWidth=7*(1-k)+2;
+      c.beginPath(); c.ellipse(f.x,f.y,r*1.25,r*0.8,0,0,7); c.stroke();
+      // fireball
+      const g=c.createRadialGradient(f.x,f.y-r*0.25,4,f.x,f.y-r*0.25,r);
+      g.addColorStop(0,`rgba(255,246,200,${0.98*(1-k)})`); g.addColorStop(0.35,`rgba(255,170,50,${0.9*(1-k)})`);
+      g.addColorStop(0.7,`rgba(230,80,20,${0.65*(1-k)})`); g.addColorStop(1,"rgba(120,30,0,0)");
+      c.fillStyle=g; c.beginPath(); c.arc(f.x,f.y-r*0.25,r,0,7); c.fill();
+      // smoke crown
+      for(let i=0;i<8;i++){ const a=seed+i*0.79, d=r*(0.55+0.3*Math.sin(seed+i));
+        c.fillStyle=`rgba(70,58,48,${0.5*(1-k)})`; c.beginPath();
+        c.arc(f.x+Math.cos(a)*d,f.y-r*0.55+Math.sin(a)*d*0.5-k*46,20+k*36,0,7); c.fill(); }
+      // sparks + splinters
+      for(let i=0;i<22;i++){ const a=seed*3+i*2.4, d=k*(90+((i*53)%110));
+        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.72-k*k*70+((i*29)%30);
+        if(i%3===0){ c.strokeStyle=`rgba(150,105,55,${1-k})`; c.lineWidth=5;
+          c.beginPath(); c.moveTo(sx,sy); c.lineTo(sx+Math.cos(a+k*7)*26,sy+Math.sin(a+k*7)*26); c.stroke(); }
+        else { c.fillStyle=`rgba(255,${190+(i%60)},80,${1-k})`;
+          c.beginPath(); c.arc(sx,sy,3.6,0,7); c.fill(); } }
     } else if (f.kind==="splash"){
-      c.strokeStyle=`rgba(200,230,255,${0.9*(1-k)})`; c.lineWidth=4;
-      c.beginPath(); c.ellipse(f.x,f.y,10+k*38,(10+k*38)*0.45,0,0,7); c.stroke();
-      c.fillStyle=`rgba(220,240,255,${0.9*(1-k)})`;
-      for (let i=0;i<7;i++){ const ang=i/7*Math.PI*2;
-        c.beginPath(); c.arc(f.x+Math.cos(ang)*(6+k*26),f.y+Math.sin(ang)*(4+k*14)-k*22,3.5,0,7); c.fill(); }
+      // foam rings
+      for(let ring=0;ring<3;ring++){ const rk=Math.max(0,k-ring*0.16);
+        c.strokeStyle=`rgba(215,240,255,${0.9*(1-rk)})`; c.lineWidth=6-ring*1.5;
+        c.beginPath(); c.ellipse(f.x,f.y,14+rk*92,(14+rk*92)*0.46,0,0,7); c.stroke(); }
+      // water column
+      const colH=Math.sin(Math.min(1,k*1.25)*Math.PI)*118;
+      const g=c.createLinearGradient(f.x,f.y,f.x,f.y-colH);
+      g.addColorStop(0,`rgba(190,230,255,${0.85*(1-k)})`); g.addColorStop(1,"rgba(240,252,255,0)");
+      c.fillStyle=g; c.beginPath();
+      c.moveTo(f.x-26,f.y); c.quadraticCurveTo(f.x-9,f.y-colH*0.7,f.x,f.y-colH);
+      c.quadraticCurveTo(f.x+9,f.y-colH*0.7,f.x+26,f.y); c.closePath(); c.fill();
+      // droplets
+      for(let i=0;i<26;i++){ const a=seed+i*2.42, d=k*(36+((i*47)%96));
+        const dx=f.x+Math.cos(a)*d, dy=f.y+Math.sin(a)*d*0.42-Math.sin(Math.min(1,k*1.3)*Math.PI)*(34+((i*31)%86));
+        c.fillStyle=`rgba(228,246,255,${0.95*(1-k)})`;
+        c.beginPath(); c.arc(dx,dy,4.4-(i%3),0,7); c.fill(); }
+    } else if (f.kind==="sinkfoam"){
+      for(let ring=0;ring<4;ring++){ const rk=Math.max(0,k-ring*0.14);
+        c.strokeStyle=`rgba(220,242,255,${0.75*(1-rk)})`; c.lineWidth=7-ring;
+        c.beginPath(); c.ellipse(f.x,f.y,30+rk*190,(30+rk*190)*0.5,0,0,7); c.stroke(); }
+      for(let i=0;i<20;i++){ const a=seed+i*2.4, d=30+k*(60+((i*53)%110));
+        c.fillStyle=`rgba(235,248,255,${0.8*(1-k)})`; c.beginPath();
+        c.arc(f.x+Math.cos(a)*d,f.y+Math.sin(a)*d*0.5,5+((i*29)%7),0,7); c.fill(); }
+    } else if (f.kind==="splinter"){
+      // shock ring + dust
+      c.strokeStyle=`rgba(230,200,150,${0.8*(1-k)})`; c.lineWidth=6*(1-k)+2;
+      c.beginPath(); c.ellipse(f.x,f.y,20+k*110,(20+k*110)*0.62,0,0,7); c.stroke();
+      for(let i=0;i<10;i++){ const a=seed+i*0.63;
+        c.fillStyle=`rgba(190,165,125,${0.4*(1-k)})`; c.beginPath();
+        c.arc(f.x+Math.cos(a)*k*84,f.y+Math.sin(a)*k*52-k*34,13+k*26,0,7); c.fill(); }
+      // wood shards flying + tumbling
+      for(let i=0;i<30;i++){ const a=seed*2+i*2.35, d=k*(60+((i*61)%150));
+        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.66-k*(90-((i*37)%70))+k*k*120;
+        const len=16+((i*43)%34), rot=a+k*(4+(i%5));
+        c.strokeStyle=i%4===0?`rgba(90,58,30,${1-k})`:`rgba(165,118,66,${1-k})`;
+        c.lineWidth=4+(i%4); c.lineCap="round";
+        c.beginPath(); c.moveTo(sx-Math.cos(rot)*len/2,sy-Math.sin(rot)*len/2);
+        c.lineTo(sx+Math.cos(rot)*len/2,sy+Math.sin(rot)*len/2); c.stroke(); }
+      // impact flash
+      if(k<0.3){ const g=c.createRadialGradient(f.x,f.y,2,f.x,f.y,80*(1-k/0.3)+16);
+        g.addColorStop(0,`rgba(255,240,200,${0.9*(1-k/0.3)})`); g.addColorStop(1,"rgba(255,160,60,0)");
+        c.fillStyle=g; c.beginPath(); c.arc(f.x,f.y,80*(1-k/0.3)+16,0,7); c.fill(); }
     }
   }
   if (fxAnims.length) requestAnimationFrame(draw);
@@ -3042,7 +3122,7 @@ async function animateShot(ship,target,shot,hit){
   if (typeof online!=="undefined"&&online) onlineSend({type:"fx-shot",from,to,hit});
   fxAnims.push({kind:"ball",from,to,t0:performance.now(),dur:420});
   draw();
-  setTimeout(()=>{ fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:520});
+  setTimeout(()=>{ fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:780});
     sfx(hit?"hit":"miss"); draw(); },420);
   await sleep(210);
 }
@@ -3414,10 +3494,15 @@ let mastReqSeq=0; const mastPending={};
         const ship=shipById(m.shipUid);
         const idx=await _smc(ship,m.standing,m.title,m.text);
         onlineSend({type:"mast-res",id:m.id,idx});
+      } else if (m.type==="fx-sink"){
+        (window.__sinking=window.__sinking||[]).push({...m,t0:performance.now()});
+        fxAnims.push({kind:"sinkfoam",x:m.x,y:m.y,t0:performance.now(),dur:2600}); draw();
+      } else if (m.type==="fx-splinter"){
+        fxAnims.push({kind:"splinter",x:m.x,y:m.y,t0:performance.now(),dur:900}); sfx("ram"); draw();
       } else if (m.type==="fx-shot"){
         sfx("cannon");
         fxAnims.push({kind:"ball",from:m.from,to:m.to,t0:performance.now(),dur:420}); draw();
-        setTimeout(()=>{ fxAnims.push({kind:m.hit?"boom":"splash",x:m.to.x,y:m.to.y,t0:performance.now(),dur:520});
+        setTimeout(()=>{ fxAnims.push({kind:m.hit?"boom":"splash",x:m.to.x,y:m.to.y,t0:performance.now(),dur:780});
           sfx(m.hit?"hit":"miss"); draw(); },420);
       } else if (m.type==="mast-res"){
         const r=mastPending[m.id]; delete mastPending[m.id];
