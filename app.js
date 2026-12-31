@@ -2951,6 +2951,8 @@ async function aiAct(ship){
         const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
         const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
         let sc=-dist(plan,target)*1.0;
+        if (dist(plan,target)>dist(ship,target)+40) sc-=500;
+        if (plan.x<160||plan.y<160||plan.x>WORLD.w-160||plan.y>WORLD.h-160) sc-=600;
         if (plan.hit && !(plan.dockId&&target&&plan.dockId===target.id)) sc-=260;
         if (plan.travelled<SEG_LEN[seg]*0.55) sc-=140;
         if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
@@ -3425,7 +3427,7 @@ function showMastChoice(ship, standing, title, text){
     $("#modal-body").innerHTML=`<p>${text}</p>
       <div class="mast3d-wrap">
         <img src="${(window.ASSET_DATA||{})["model-"+d.id+".webp"]||""}" alt=""
-             style="position:absolute;inset:0;width:100%;height:230px;object-fit:contain;opacity:.95">
+             style="position:absolute;inset:0;width:100%;height:230px;object-fit:contain;opacity:.95;transform:scaleX(-1)">
         <canvas id="mast3d-cv" width="360" height="230" style="position:relative;width:100%;height:230px;display:block"></canvas>
         ${zones}
       </div>
