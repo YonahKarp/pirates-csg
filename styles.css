@@ -830,3 +830,8 @@ body.builder-open .game-menu{display:none!important}
 .team-ships{cursor:grab;scrollbar-width:thin}
 .team-ships:active{cursor:grabbing}
 .team-ships img{-webkit-user-drag:none;user-select:none}
+
+.ship-art img{-webkit-user-drag:none;user-select:none}
+
+.ship-art{position:relative}
+.borrowed-i{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:rgba(20,12,4,.85);color:#ffd76a;border:1.5px solid #c9a24b;font:italic bold 13px Georgia;display:flex;align-items:center;justify-content:center;cursor:help;z-index:3}

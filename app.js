@@ -31,6 +31,7 @@ const CREATURE_ART = {
   shark:   { hull:"2m-shark-hull.png", masts:["2m-shark-mast1.png","2m-shark-mast2.png"] },
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
+const BORROWED_SKIN={sm002:"Zephyr",sm072:"Santa Teresa",sm019:"Carrion Crow",sm008:"Freedom",sm010:"Freedom",sm016:"Freedom",sm020:"Freedom",sm046:"HMS Bolingbroke",sm074:"El Duque",sm076:"El Duque",sm078:"El Duque",sm084:"El Duque",sm005:"Revenge",sm047:"HMS Dover",sm001:"Harbinger",sm041:"HMS Lord Algernon",sm069:"El Garante"};
 function shipArt(d){
   if (window.ASSET_DATA && window.ASSET_DATA["model-"+d.id+".webp"])
     return assetSrc("model-"+d.id+".webp");
@@ -504,7 +505,8 @@ function renderBuilder(){
         <span title="Masts">${ico("mast")} ${d.masts}</span><span title="Cargo">${ico("cargo")} ${d.cargo}</span>
         <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
         <span title="Cannons, fore to aft">${ico("cannon")} ${cannonHtml(d.cannons)}</span></div>
-      <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
+      <div class="ship-art"><img draggable="false" src="${shipArt(d)}" alt="${d.name}">
+      ${BORROWED_SKIN[d.id]?`<span class="borrowed-i" title="Original artwork unavailable — this ship is shown wearing ${BORROWED_SKIN[d.id]}'s sails.">i</span>`:""}</div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
         <button data-add="${buildPlayer}" ${inFleet[buildPlayer]||cantAfford?"disabled":""} title="${cantAfford?"Not enough points left":"Add ship"}">${inFleet[buildPlayer]?"✓":"+"}</button></div>`;
@@ -2704,7 +2706,7 @@ function showTeams(mode){
   teamsMode=mode;
   $("#title").classList.add("hidden"); $("#builder").classList.add("hidden");
   $("#teams").classList.remove("hidden");
-  $("#teams-title").textContent = mode==="play" ? "Choose Your Team" : "Your Teams";
+  $("#teams-title").textContent = mode==="play" ? "Choose Your Fleet" : "Your Fleets";
   const lr=$("#level-row");
   lr.innerHTML = ""; aiLevel=3;
   lr.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{aiLevel=+b.dataset.level;showTeams(mode);});
@@ -2759,7 +2761,7 @@ function showTeams(mode){
     const del=el.querySelector("[data-delete]");
     if (del) del.onclick=async ()=>{
       $("#modal").classList.add("center-popup");
-      const yes=await showModal("Delete team",`Delete "${t.name}"?`,
+      const yes=await showModal("Delete fleet",`Delete "${t.name}"?`,
         [{label:"No",value:false},{label:"Yes, delete",value:true,primary:true}]);
       $("#modal").classList.remove("center-popup");
       if (yes){ teams.splice(i,1); saveTeams(); showTeams(mode); }
@@ -2775,7 +2777,7 @@ function editTeam(i){
   renderBuilder();
 }
 $("#btn-new-team").onclick=()=>{
-  teams.push({name:"New Team "+(teams.length+1),ships:[]}); saveTeams();
+  teams.push({name:"New Fleet "+(teams.length+1),ships:[]}); saveTeams();
   editTeam(teams.length-1);
 };
 $("#btn-teams-back").onclick=()=>{ $("#teams").classList.add("hidden"); showTitle(); };
