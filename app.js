@@ -489,7 +489,9 @@ function renderBuilder(){
   const pc=$("#pool-count");
   if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>200?", showing 200 — search to narrow":""})`;
   for (const d of shown){
-    const el = document.createElement("div"); el.className = "pool-ship rarity-"+(d.rarity||"Common").toLowerCase();
+    const el = document.createElement("div");
+    const cantAfford = fleetPoints(buildPlayer)+d.pts>40;
+    el.className = "pool-ship rarity-"+(d.rarity||"Common").toLowerCase()+(cantAfford?" cant-afford":"");
     el.style.setProperty("--faction", FACTIONS[d.faction].accent);
       el.style.setProperty("--ship-bg", `url(${shipArt(d)})`);
     const inFleet = [0,1].map(p=>fleets[p].some(f=>f.defId===d.id));
@@ -505,7 +507,7 @@ function renderBuilder(){
       <div class="ship-art"><img src="${shipArt(d)}" alt="${d.name}"></div>
       ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
       <div class="addrow">
-        <button data-add="${buildPlayer}" ${inFleet[buildPlayer]?"disabled":""}>${inFleet[buildPlayer]?"✓":"+"}</button></div>`;
+        <button data-add="${buildPlayer}" ${inFleet[buildPlayer]||cantAfford?"disabled":""} title="${cantAfford?"Not enough points left":"Add ship"}">${inFleet[buildPlayer]?"✓":"+"}</button></div>`;
     el.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
       const p = +b.dataset.add;
       if (fleets[p].some(f=>f.defId===d.id)){ $("#builder-msg").textContent =
@@ -2210,10 +2212,8 @@ async function applyHits(ship, target, hits){
     else {
       const chooser = fx(ship).chooseMast ? ship.owner : target.owner;
       idx = isComputer(chooser) ? computerMastChoice(target, standing, fx(ship).chooseMast)
-        : await showModal("Mast eliminated",
-        `${PLAYER_NAMES[chooser]} chooses which mast ${def(target).name} loses` +
-        (fx(ship).chooseMast?` (${def(ship).name}'s ability).`:` (defender's choice).`),
-        standing.map(i=>({label:`Mast ${i+1} (${def(target).cannons[i]})`, value:i})));
+        : await showMastChoice(target, standing, "Mast eliminated",
+        `${poss(chooser)} choice: which mast does ${def(target).name} lose?`);
     }
     target.mastsUp[idx]=false;
     log(`🪵 ${def(target).name} loses mast ${idx+1} (${def(target).cannons[idx]}). ${mastsUp(target)} mast(s) remain.`);
@@ -2263,9 +2263,8 @@ async function resolveRam(ship, victim){
     const standing=victim.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     const idx = standing.length===1 ? standing[0]
       : isComputer(victim.owner) ? computerMastChoice(victim, standing, false)
-      : await showModal("Ram damage",
-      `${PLAYER_NAMES[victim.owner]} chooses which mast ${def(victim).name} loses to the ram.`,
-      standing.map(i=>({label:`Mast ${i+1} (${def(victim).cannons[i]})`,value:i})));
+      : await showMastChoice(victim, standing, "Ram damage",
+      `Which mast does ${def(victim).name} lose to the ram?`);
     victim.mastsUp[idx]=false;
     log(`🪵 ${def(victim).name} loses mast ${idx+1} to the ram.`);
   } else log(`💢 The ram does no damage.`);
@@ -2570,10 +2569,27 @@ function showTeams(mode){
   const list=$("#teams-list"); list.innerHTML="";
   teams.forEach((t,i)=>{
     const el=document.createElement("div"); el.className="team-card";
-    el.innerHTML=`<div><h3>${t.name}</h3><p>${teamPoints(t)} / 40 pts · ${
-      t.ships.map(f=>shipDef(f.defId).name).join(", ")||"no ships yet"}</p></div>
+    el.innerHTML=`<div class="team-head"><h3>${t.name} <span class="team-pts">${teamPoints(t)} pts</span></h3>
       <div>${mode==="play"?`<button class="primary" data-sail>Sail ⚔️</button>`:""}
-      <button data-edit>Edit</button></div>`;
+      <button data-edit>Edit</button>${mode!=="play"?`<button data-delete>Delete</button>`:""}</div></div>
+      <div class="team-ships">${t.ships.map(f=>{
+        const d=shipDef(f.defId);
+        const total=d.pts+f.crew.reduce((s,id)=>s+crewDef(id).pts,0);
+        return `<div class="fleet-ship team-ship rarity-${(d.rarity||"Common").toLowerCase()}" style="--ship-bg:url(${shipArt(d)})">
+          <div class="fleet-head">
+            <span class="pts-flag"><span class="pts-box sm ${f.crew.length?"pts-crew":""}"><b>${total}</b><small>pts</small></span>${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}</span>
+            <span class="card-name"><h4>${d.name}</h4></span>
+          </div>
+          <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo-f.crew.reduce((s,id)=>s+(crewDef(id)?.cargo??1),0)}</span>
+            <span>${ico("move")} ${moveHtml(d.move)}</span>
+            <span>${d.cannons.length<=3?ico("cannon")+cannonHtml(d.cannons):d.cannons.length===4?cannonHtml(d.cannons):ico("cannon")}</span>
+            <span class="info-i" title="${(d.ability||"No ability.").replace(/"/g,"&quot;")}">i</span></div>
+          <div class="crewlist">${f.crew.map(id=>{const c=crewDef(id);
+            const img=window.CREW_IMGS&&window.CREW_IMGS[id];
+            return `<span class="crew-square" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+          }).join("")||'<span style="opacity:.6">no crew</span>'}</div>
+        </div>`;
+      }).join("")||'<p>no ships yet</p>'}</div>`;
     const sail=el.querySelector("[data-sail]");
     if (sail) sail.onclick=()=>{
       if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
@@ -2583,6 +2599,14 @@ function showTeams(mode){
       $("#teams").classList.add("hidden"); startGame();
     };
     el.querySelector("[data-edit]").onclick=()=>editTeam(i);
+    const del=el.querySelector("[data-delete]");
+    if (del) del.onclick=async ()=>{
+      $("#modal").classList.add("center-popup");
+      const yes=await showModal("Delete team",`Delete "${t.name}"?`,
+        [{label:"No",value:false},{label:"Yes, delete",value:true,primary:true}]);
+      $("#modal").classList.remove("center-popup");
+      if (yes){ teams.splice(i,1); saveTeams(); showTeams(mode); }
+    };
     list.appendChild(el);
   });
 }
@@ -3015,3 +3039,38 @@ document.addEventListener("mouseover",e=>{
     }
   };
 })();
+
+/* Mast choice: side view of the ship, click a mast to remove it */
+function showMastChoice(ship, standing, title, text){
+  return new Promise(resolve=>{
+    const d=def(ship), n=d.masts;
+    const W=320,H=190, hullY=150;
+    const xs=i=> n===1?W/2: 46+ (W-92)*(i/(n-1)); // fore -> aft left to right? bow right
+    const mastSvg=d.cannons.map((c,i)=>{
+      const x=W-xs(i), up=ship.mastsUp[i], can=standing.includes(i);
+      const top=34+((i%2)*10);
+      return `<g class="mast-pick ${can?"can":""} ${up?"":"lost"}" data-mast="${i}" opacity="${up?1:.28}">
+        <line x1="${x}" y1="${hullY}" x2="${x}" y2="${top}" stroke="#8a6a42" stroke-width="5"/>
+        <path d="M ${x-24} ${top+12} Q ${x} ${top+30} ${x+24} ${top+12} L ${x+19} ${top+62} Q ${x} ${top+76} ${x-19} ${top+62} Z"
+          fill="${can?"#f3e6c8":"#b8ab90"}" stroke="#7a5c33" stroke-width="2"/>
+        <text x="${x}" y="${top+48}" text-anchor="middle" font-size="17" font-weight="bold" fill="#5a3d1a">${c}</text>
+        ${can?`<circle cx="${x}" cy="${top+40}" r="34" fill="transparent"/>`:""}
+      </g>`;
+    }).join("");
+    $("#modal-title").textContent=title;
+    $("#modal-body").innerHTML=`<p>${text}</p>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;display:block;margin:0 auto">
+        ${mastSvg}
+        <path d="M 18 ${hullY-14} L ${W-30} ${hullY-14} L ${W-8} ${hullY-34} L ${W-44} ${hullY+22} L 52 ${hullY+22} Z"
+          fill="#6b4423" stroke="#3d2612" stroke-width="3"/>
+        <text x="${W-16}" y="${hullY-42}" font-size="13" fill="#c9ab72">bow →</text>
+      </svg>
+      <p class="fine">Click a mast to remove it.</p>`;
+    $("#modal-actions").innerHTML="";
+    $("#modal").classList.remove("hidden");
+    $("#modal-body").querySelectorAll(".mast-pick.can").forEach(g=>{
+      g.style.cursor="pointer";
+      g.onclick=()=>{ $("#modal").classList.add("hidden"); resolve(+g.dataset.mast); };
+    });
+  });
+}

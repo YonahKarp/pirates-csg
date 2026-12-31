@@ -719,3 +719,15 @@ body.builder-open .game-menu{display:none!important}
 #modal.center-popup{background:rgba(8,20,28,.72)!important;pointer-events:auto;
   align-items:center!important;justify-content:center!important;padding:16px!important}
 #modal.center-popup .sheet{width:auto;height:auto;max-height:90dvh!important;border-radius:14px;min-width:300px}
+.mast-pick.can:hover path{fill:#ffe1a0}
+.mast-pick.can:hover line{stroke:#c0392b}
+.pool-ship.cant-afford{filter:grayscale(.85) brightness(.62)}
+.pool-ship.cant-afford .addrow button{opacity:.45}
+.team-card{display:block!important}
+.team-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.team-head h3{margin:4px 0}
+.team-pts{color:#e8c96a;font-size:.85em}
+.team-ships{display:flex;gap:12px;overflow-x:auto;padding:10px 2px 6px}
+.team-ship{flex:0 0 300px;max-width:82vw}
+.teams-top{display:flex;align-items:center;gap:16px}
+.teams-top h2{margin:6px 0}
