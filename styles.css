@@ -737,3 +737,5 @@ body.builder-open .game-menu{display:none!important}
 .coin:hover img{transform:translateY(-3px) scale(1.05)}
 .coin.sel{outline:none}
 .coin.sel img{transform:translateY(-5px) scale(1.1);filter:drop-shadow(0 0 10px #ffd94d)}
+.room-code{font-size:44px;letter-spacing:10px;text-align:center;color:#ffd94d;margin:10px 0;font-weight:bold}
+.code-input{font-size:30px!important;letter-spacing:8px;text-align:center;text-transform:uppercase;width:220px;margin:8px auto;display:block}

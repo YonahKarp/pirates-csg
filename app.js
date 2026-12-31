@@ -626,7 +626,7 @@ function placeIslands(){
 }
 function startGame(){
   const prob = fleetProblem(0) || fleetProblem(1);
-  if (prob){ $("#builder-msg").textContent = prob; alert(prob); return; }
+  if (prob){ $("#builder-msg").textContent = prob; showPopup("Fleet problem","<p>"+prob+"</p>"); return; }
   G = newGameState();
   undoStack = [];
   setMusic("game"); sfx("turn");
@@ -2611,17 +2611,17 @@ function showTeams(mode){
       }).join("")||'<p>no ships yet</p>'}</div>`;
     const sail=el.querySelector("[data-sail]");
     if (sail) sail.onclick=()=>{
-      if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
+      if (!t.ships.length||teamPoints(t)>40){ showPopup("Team not ready","<p>Team must be 1 ship minimum and at most 40 points.</p>"); return; }
       if (online){
         online.myFleet=JSON.parse(JSON.stringify(t.ships));
         online.myTeamName=t.name;
         if (online.myPlayer===1){
           onlineSend({type:"fleet",ships:online.myFleet});
-          alert("Fleet sent. The game starts as soon as both fleets are in.");
+          showWaiting("Fleet sent ⚓","The game starts as soon as both fleets are in.",false);
           return;
         }
         if (!online.guestFleet){
-          alert("Team locked in. The game starts as soon as your opponent picks theirs.");
+          showWaiting("Team locked in ⚓","Room code: "+online.code+" — the game starts as soon as your opponent picks their team.",true);
           return;
         }
         onlineStartGame();
@@ -3188,7 +3188,7 @@ function onlineWire(conn){
     if (online.myPlayer===1){ log("🌐 Trying to reconnect…");
       setTimeout(()=>{ if (online&&online.peer&&!online.peer.destroyed){
         const c=online.peer.connect("pirates-csg-"+online.code,{reliable:true}); onlineWire(c); } },2500);
-    } else alert("Opponent disconnected. They can reload to reconnect."); });
+    } else showPopup("Opponent disconnected","<p>They can reload the page to reconnect to this game.</p>"); });
 }
 async function onlineHost(){
   const code=Math.random().toString(36).slice(2,7).toUpperCase();
@@ -3196,14 +3196,14 @@ async function onlineHost(){
   const peer=new Peer("pirates-csg-"+code);
   online.peer=peer;
   peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>{ log("🌐 Opponent connected."); waitStatus("Opponent joined — waiting for both fleets…"); }); });
-  peer.on("error",e=>alert("Online error: "+e.type));
+  peer.on("error",e=>showPopup("Online error","<p>"+e.type+"</p>"));
   return code;
 }
 async function onlineJoin(code){
   online={myPlayer:1,code}; PLAYER_NAMES[0]="Opponent"; PLAYER_NAMES[1]="You";
   const peer=new Peer();
   online.peer=peer;
-  peer.on("error",e=>alert("Online error: "+e.type));
+  peer.on("error",e=>showPopup("Online error","<p>"+e.type+"</p>"));
   peer.on("open",()=>{
     const conn=peer.connect("pirates-csg-"+code,{reliable:true});
     onlineWire(conn);
@@ -3218,11 +3218,22 @@ $("#btn-title-online").onclick=async ()=>{
   $("#modal").classList.remove("center-popup");
   if (choice==="host"){
     const code=await onlineHost();
-    showWaiting("Room code: "+code,"Share this code with your opponent. Pick your team whenever you're ready — the game starts once both fleets are in.",true);
+    showWaiting("Your room","Share this code with your opponent:<div class=\"room-code\">"+code+"</div>Pick your team whenever you're ready — the game starts once both fleets are in.",true);
     showTeams("play");
   } else if (choice==="join"){
-    const code=(prompt("Enter room code:")||"").trim().toUpperCase();
-    if (code){ showWaiting("Joining room "+code+"…","Waiting for the host… pick your team and Sail whenever you're ready.",false); onlineJoin(code); }
+    $("#modal").classList.add("center-popup");
+    $("#modal-title").textContent="Join room";
+    $("#modal-body").innerHTML=`<p>Enter your friend's room code:</p>
+      <input id="join-code" class="code-input" maxlength="5" autocomplete="off" placeholder="ABCDE">`;
+    $("#modal-actions").innerHTML=`<button id="join-go" class="primary">Join</button><button id="join-cancel">Cancel</button>`;
+    $("#modal").classList.remove("hidden");
+    const inp=$("#join-code"); inp.focus();
+    const go=()=>{ const code=inp.value.trim().toUpperCase(); if(!code) return;
+      showWaiting("Joining room "+code+"…","Waiting for the host… pick your team and Sail whenever you're ready.",false);
+      onlineJoin(code); };
+    $("#join-go").onclick=go;
+    inp.onkeydown=e=>{ if(e.key==="Enter") go(); };
+    $("#join-cancel").onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); };
   }
 };
 // Guard: only turn player acts online; disable AI
@@ -3312,8 +3323,11 @@ function saveOnlineSession(){
   };
   try{
     const s=JSON.parse(localStorage.getItem("pirates-online-v1")||"null");
-    if (s&&s.code&&confirm("Reconnect to online game (room "+s.code+")?")){
+    if (s&&s.code){
       (async()=>{
+        const yes=await showPopup("Reconnect?","<p>Reconnect to your online game (room <b>"+s.code+"</b>)?</p>",
+          [{label:"Reconnect",value:true,primary:true},{label:"No thanks",value:false}]);
+        if (!yes){ localStorage.removeItem("pirates-online-v1"); return; }
         if (s.myPlayer===0){ await onlineHostWithCode(s.code); }
         else { await onlineJoin(s.code); }
         Object.assign(online,{myFleet:s.myFleet,myTeamName:s.myTeamName,guestFleet:s.guestFleet,
@@ -3330,5 +3344,22 @@ async function onlineHostWithCode(code){
   const peer=new Peer("pirates-csg-"+code);
   online.peer=peer;
   peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>log("🌐 Opponent reconnected.")); });
-  peer.on("error",e=>alert("Online error: "+e.type));
+  peer.on("error",e=>showPopup("Online error","<p>"+e.type+"</p>"));
+}
+
+/* Nicer popup UI (replaces alert/prompt/confirm) */
+function showPopup(title,html,buttons){
+  return new Promise(resolve=>{
+    $("#modal").classList.add("center-popup");
+    $("#modal-title").textContent=title;
+    $("#modal-body").innerHTML=html;
+    const act=$("#modal-actions"); act.innerHTML="";
+    (buttons||[{label:"OK",value:true,primary:true}]).forEach(b=>{
+      const btn=document.createElement("button");
+      btn.textContent=b.label; if(b.primary)btn.className="primary";
+      btn.onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); resolve(b.value); };
+      act.appendChild(btn);
+    });
+    $("#modal").classList.remove("hidden");
+  });
 }
