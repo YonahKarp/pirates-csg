@@ -48,6 +48,7 @@ function shipArt(d){
 const CREW_PREFIX = { Spain:"crewS_", Cursed:"crewC_" }; // others use plain crew_ art
 const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"];
 const PLAYER_NAMES = ["You", "Computer"];
+const poss = p => p===0 ? "Your" : "Computer's";
 let vsComputer = true; // local multiplayer is hidden; the Sail button sets this
 const isComputer = owner => vsComputer && owner === 1;
 // Computer mast choices: defender sheds her worst cannon (highest rank, S before L);
@@ -760,7 +761,7 @@ function updateChrome(){
   if (!G){ banner.textContent = "Build your fleets"; return; }
   if (G.phase==="chooseHome") banner.textContent = "Choosing home islands";
   else if (G.over) banner.textContent = `🏆 ${PLAYER_NAMES[G.winner]} wins!`;
-  else banner.textContent = `${PLAYER_NAMES[G.turn]}'s turn · round ${G.turnNum}`;
+  else banner.textContent = `${poss(G.turn)} turn · round ${G.turnNum}`;
   $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode);
   const ub=$("#btn-undo"); if (ub) ub.disabled = !undoStack.length;
   renderInspector();
@@ -868,7 +869,7 @@ function renderInspector(){
   }
   if (!ship){
     const mine = G.ships.filter(s=>s.owner===G.turn && !s.sunk);
-    box.innerHTML = `<div class="card"><h3>${PLAYER_NAMES[G.turn]}'s fleet</h3>
+    box.innerHTML = `<div class="card"><h3>${poss(G.turn)} fleet</h3>
       ${mine.map(s=>`<div class="crewline" data-pick="${s.uid}" style="cursor:pointer">
         ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts,
         cannons ${cannonLabel(s)}${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
@@ -1076,7 +1077,7 @@ function drawNow(){
       c.fillStyle="#1d1710"; c.font="bold 19px Georgia"; c.textAlign="center";
       c.fillText("🪙"+G.players[isle.homeOf].gold, isle.x, isle.y-isle.r-9);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
-      c.fillText(PLAYER_NAMES[isle.homeOf]+"'s home", isle.x, isle.y+isle.r+30);
+      c.fillText(poss(isle.homeOf)+" home", isle.x, isle.y+isle.r+30);
     } else if (isle.coins.length){
       const coin = loadImg("coin-top.png");
       isle.coins.forEach((_,i)=>{
@@ -1269,8 +1270,12 @@ function initAudio(){
   conv.buffer=ir;
   const wet = AC.createGain(); wet.gain.value=0.35;
   musicGain.connect(conv); conv.connect(wet); wet.connect(masterGain);
-  sfxGain = AC.createGain(); sfxGain.gain.value=0.5; sfxGain.connect(masterGain);
+  sfxGain = AC.createGain();
+  sfxGain.gain.value = (typeof volSfx!=="undefined") ? volSfx : 0.8;
+  sfxGain.connect(masterGain);
+  loadSfxBuffers();
   startMusic();
+  startSea();
 }
 document.addEventListener("pointerdown", initAudio);
 document.addEventListener("keydown", initAudio);
@@ -1298,41 +1303,83 @@ function noise(t, dur, {vol=0.4, freq=800, q=0.7, type="bandpass", slide=null}={
   src.connect(f); f.connect(g); g.connect(sfxGain);
   src.start(t); src.stop(t+dur+0.05);
 }
+
+/* ---------- recorded SFX (CC0, embedded in sfx-data.js; see SFX-CREDITS.md) ---------- */
+const sfxBuffers = {};
+let sfxLoading = false;
+function loadSfxBuffers(){
+  if (!AC || sfxLoading || !window.SFX_DATA) return;
+  sfxLoading = true;
+  for (const [name, uri] of Object.entries(window.SFX_DATA)){
+    if (name === "sea") continue; // streamed as a looping element instead
+    fetch(uri).then(r=>r.arrayBuffer())
+      .then(b=>AC.decodeAudioData(b))
+      .then(buf=>{ sfxBuffers[name]=buf; })
+      .catch(()=>{});
+  }
+}
+function playSample(name, {rate=1, gain=1}={}){
+  const buf = sfxBuffers[name];
+  if (!buf || !AC) return false;
+  const src = AC.createBufferSource(); src.buffer = buf;
+  src.playbackRate.value = rate;
+  const g = AC.createGain(); g.gain.value = gain;
+  src.connect(g); g.connect(sfxGain);
+  src.start();
+  return true;
+}
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const jitter = (amt=0.04) => 1 + (Math.random()*2-1)*amt;
+/* name -> [clip variants, gain]; variants + pitch jitter keep repeats fresh */
+const SFX_CLIPS = {
+  cannon: [["cannon1","cannon2","cannon3"], 1.0],
+  explosion: [["explosion"], 1.0],
+  hit: [["hit1","hit2"], 0.95],
+  mast: [["mast"], 0.9],
+  miss: [["miss1","miss2"], 0.85],
+  board: [["board1","board2"], 0.9],
+  dice: [["dice1","dice2","dice3"], 0.9],
+  sail: [["sail"], 0.8],
+  dock: [["dock"], 0.9],
+  creak: [["creak"], 0.7],
+  coin: [["coin"], 0.9],
+  loot: [["loot"], 0.9],
+  repair: [["repair"], 0.9],
+  ram: [["ram"], 1.0],
+  sink: [["sink"], 0.95],
+  select: [["select"], 0.8],
+  confirm: [["confirm"], 0.8],
+  error: [["error"], 0.9],
+  undo: [["undo"], 0.8],
+  turn: [["turn"], 0.75],
+  win: [["win"], 0.95],
+  ghost: [["ghost"], 0.8],
+};
+/* Looping sea ambience under everything, tied to the SFX volume. */
+let seaEl = null;
+function startSea(){
+  if (!window.SFX_DATA || !window.SFX_DATA.sea) return;
+  if (!seaEl){
+    seaEl = new Audio(window.SFX_DATA.sea);
+    seaEl.loop = true;
+  }
+  seaEl.volume = ((typeof volSfx!=="undefined") ? volSfx : 0.8) * 0.14;
+  if (!muted && !document.hidden) seaEl.play().catch(()=>{});
+}
+
 /* Selecting a ship: a little motif by nationality, pitched/sized by masts;
    sea monsters growl. */
 function selectSound(d){
   if (!AC || muted) return;
-  const t=AC.currentTime+0.01;
-  if (d.creature){
-    tone(110,t,0.7,{type:"sawtooth",vol:0.22,slide:55});
-    tone(165,t+0.05,0.6,{type:"sawtooth",vol:0.14,slide:82});
-    noise(t,0.6,{vol:0.16,freq:400,slide:120});
-    return;
-  }
+  if (typeof volSfx!=="undefined" && volSfx<=0) return;
+  if (d.creature){ playSample("ghost",{rate:0.55,gain:0.9}) || sfxSynth("ghost"); return; }
   const size = Math.min(6, d.masts||3);
-  const base = 880/Math.pow(1.16, size-1); // bigger ship, deeper voice
-  const bell = ()=>{ tone(base*2,t,0.5,{vol:0.10}); tone(base*3,t,0.35,{vol:0.05}); };
-  const motifs = {
-    England:  ()=>{ [1,1.5,2].forEach((m,i)=>tone(base*m,t+i*0.11,0.34,{type:"sawtooth",vol:0.07})); bell(); },
-    Spain:    ()=>{ [1,1.25,1.5,2].forEach((m,i)=>tone(base*m,t+i*0.055,0.28,{type:"triangle",vol:0.16})); },
-    France:   ()=>{ [1,1.335,1.5].forEach((m,i)=>{ tone(base*m,t+i*0.13,0.36,{type:"triangle",vol:0.15});
-                      tone(base*m*1.004,t+i*0.13,0.36,{type:"triangle",vol:0.09}); }); },
-    America:  ()=>{ [2,1.5,1.25,1.5].forEach((m,i)=>tone(base*m,t+i*0.09,0.22,{type:"sine",vol:0.16})); },
-    Pirate:   ()=>{ noise(t,0.18,{vol:0.22,freq:180,type:"lowpass"});
-                    tone(base/2,t,0.4,{type:"sine",vol:0.3,slide:base/3});
-                    tone(base*1.19,t+0.12,0.3,{type:"triangle",vol:0.13}); },
-    Cursed:   ()=>{ tone(base,t,0.65,{type:"sine",vol:0.16,slide:base*0.94});
-                    tone(base*1.06,t,0.65,{type:"sine",vol:0.12,slide:base}); },
-    Corsairs: ()=>{ [1,1.189,1.5,1.189].forEach((m,i)=>tone(base*m,t+i*0.09,0.26,{type:"triangle",vol:0.15})); },
-    Jade:     ()=>{ [1,1.122,1.335,1.498].forEach((m,i)=>tone(base*m*1.5,t+i*0.1,0.4,{type:"sine",vol:0.13})); },
-    Viking:   ()=>{ tone(base/2,t,0.55,{type:"sawtooth",vol:0.10,slide:base/2*1.5});
-                    noise(t,0.3,{vol:0.10,freq:250,type:"lowpass"}); },
-    Mercenary:()=>{ [1,1.5].forEach((m,i)=>tone(base*m,t+i*0.1,0.25,{type:"square",vol:0.05})); bell(); },
-  };
-  (motifs[d.faction] || motifs.Pirate)();
-  if (size>=5) bell();
+  // wooden tok, deeper for bigger ships; a faint hull creak on the big ones
+  const ok = playSample("select",{rate:1.28-size*0.09, gain:0.85});
+  if (size>=4) setTimeout(()=>playSample("creak",{rate:0.85,gain:0.35}),90);
+  if (!ok) sfxSynth("select");
 }
-function sfx(name){
+function sfxSynth(name){
   if (!AC) { initAudio(); if(!AC) return; }
   if (AC.state==="suspended") AC.resume();
   if (typeof volSfx!=="undefined" && volSfx<=0) return;
@@ -1363,7 +1410,16 @@ function sfx(name){
     case "win": [523,659,784,1047,784,1047].forEach((f,i)=>
       tone(f,t+i*0.16,0.42,{type:"sawtooth",vol:0.12})); break;
     case "ghost": tone(740,t,0.7,{type:"sine",vol:0.2,slide:1180}); break;
+    case "dice": [0,0.09,0.2,0.34,0.5].forEach(o=>noise(t+o,0.05,{vol:0.35,freq:2600})); break;
   }
+}
+function sfx(name){
+  if (!AC) { initAudio(); if(!AC) return; }
+  if (AC.state==="suspended") AC.resume();
+  if (typeof volSfx!=="undefined" && volSfx<=0) return;
+  const spec = SFX_CLIPS[name];
+  if (spec && playSample(pick(spec[0]), {rate:jitter(), gain:spec[1]})) return;
+  sfxSynth(name);
 }
 /* Real recordings, streamed:
    - Ship select / title: "Drunken Sailor" (traditional) instrumental
@@ -1375,16 +1431,15 @@ const MUSIC_TRACKS = {
 };
 let musicEl = null;
 document.addEventListener("visibilitychange", ()=>{
-  if (!musicEl) return;
-  if (document.hidden) musicEl.pause();
-  else if (!muted) musicEl.play().catch(()=>{});
+  if (document.hidden){ if (musicEl) musicEl.pause(); if (seaEl) seaEl.pause(); }
+  else if (!muted){ if (musicEl) musicEl.play().catch(()=>{}); startSea(); }
 });
-window.addEventListener("pagehide", ()=>{ if (musicEl) musicEl.pause(); });
+window.addEventListener("pagehide", ()=>{ if (musicEl) musicEl.pause(); if (seaEl) seaEl.pause(); });
 function startMusic(){
   if (!musicEl){
     musicEl = new Audio();
     musicEl.loop = true;
-    musicEl.volume = 0.32;
+    musicEl.volume = (typeof volMusic!=="undefined") ? volMusic : 0.32;
     musicEl.preload = "auto";
   }
   const src = MUSIC_TRACKS[musicMode];
@@ -1406,6 +1461,7 @@ function toggleMute(){
   muted=!muted; localStorage.setItem("pirates-muted", muted?"1":"0");
   if (masterGain) masterGain.gain.value = muted?0:1;
   if (musicEl){ if (muted) musicEl.pause(); else musicEl.play().catch(()=>{}); }
+  if (seaEl){ if (muted) seaEl.pause(); else startSea(); }
   updateMuteBtn();
 }
 
@@ -1833,7 +1889,7 @@ async function finishMove(){
     if (der){
       const yes = isComputer(ship.owner) ? true : await showModal("Tow the derelict?",
         `${def(ship).name} is touching the bow of the derelict <b>${def(der).name}</b>.
-         Towing captures her — ship, crew and treasure join ${PLAYER_NAMES[ship.owner]}'s fleet
+         Towing captures her — ship, crew and treasure join ${poss(ship.owner)} fleet
          immediately. While towing, ${def(ship).name}'s base move becomes S.`,
         [{label:"Leave her",value:false},{label:"Tow & capture",value:true,primary:true}]);
       if (yes){
@@ -2104,7 +2160,7 @@ async function specialShot(ship, target, hits){
   }
 }
 async function applyHits(ship, target, hits){
-  if (hits>0) setTimeout(()=>sfx("hit"),260);
+  if (hits>0){ setTimeout(()=>sfx("hit"),260); setTimeout(()=>sfx("mast"),620); }
   if (hits<=0){ sfx("miss"); log(`🌊 No hits on ${def(target).name}.`); return; }
   if (fx(target).ignoreFirstHit && mastsUp(target)===def(target).masts &&
       !target.ignoreHitUsed){
@@ -2178,7 +2234,7 @@ async function sinkShip(ship, target){
     }
     if (target.towedById){ const t=shipById(target.towedById); if(t) t.towingId=null; }
     if (target.towingId){ const t=shipById(target.towingId); if(t) t.towedById=null; }
-    sfx("sink");
+    sfx("explosion"); setTimeout(()=>sfx("sink"),350);
   log(`☠️ ${def(target).name} sinks with all hands!`);
     if (gold>0){
       // 2-player: split sunk gold, odd coin to the sinker, straight home
@@ -2317,12 +2373,14 @@ function checkWin(){
 function endGame(winner, why){
   G.over=true; G.winner=winner; G.mode=null;
   sfx("win");
-  log(`🏆 ${why} <b>${PLAYER_NAMES[winner]} wins!</b>`);
-  hint(`🏆 ${PLAYER_NAMES[winner]} wins! Start a new game to play again.`);
+  const winText = winner===0 ? "You win!" : "Computer wins!";
+  log(`🏆 ${why} <b>${winText}</b>`);
+  hint(`🏆 ${winText} Start a new game to play again.`);
   updateChrome(); draw();
-  showModal("🏆 Game over", `${why}<br><br><b>${PLAYER_NAMES[winner]} wins!</b>`,
+  $("#modal").classList.add("center-popup");
+  showModal("🏆 Game over", `${why}<br><br><b>${winText}</b>`,
     [{label:"Admire the ocean",value:true},{label:"New game",value:"new",primary:true}])
-    .then(v=>{ if(v==="new") resetToBuilder(); });
+    .then(v=>{ $("#modal").classList.remove("center-popup"); if(v==="new") resetToBuilder(); });
   return true;
 }
 function endTurn(){
@@ -2366,7 +2424,7 @@ function endTurn(){
         log(`😱 Fear! ${def(s).name} frightens ${def(foe).name} (🎲6) — her base move is S next turn.`); }
     }
   }
-  log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn (round ${G.turnNum}).`);
+  log(`▶️ ${poss(G.turn)} turn (round ${G.turnNum}).`);
   hint(`${PLAYER_NAMES[G.turn]}: give each of your ships one action, then end your turn.`);
   if (checkWin()) return;
   updateChrome(); draw();
@@ -2433,8 +2491,10 @@ document.addEventListener("keydown", e=>{
   if (e.key==="Escape" && G && G.mode==="move" && G.moveCtx && !G.moveCtx.moved) cancelMove();
 });
 $("#btn-new").onclick = async ()=>{
+  $("#modal").classList.add("center-popup");
   const yes=await showModal("Quit game","Would you really like to quit?",
     [{label:"No",value:false},{label:"Yes",value:true,primary:true}]);
+  $("#modal").classList.remove("center-popup");
   if (yes) resetToBuilder();
 };
 const _bp=$("#btn-presets"); if(_bp) _bp.onclick=loadPresets;
@@ -2830,7 +2890,7 @@ document.addEventListener("pointerdown",e=>{
   btn.onclick=()=>{
     if (!G||G.phase!=="setup") return;
     G.phase="play"; btn.style.display="none";
-    sfx("turn"); log(`▶️ ${PLAYER_NAMES[G.turn]}'s turn.`);
+    sfx("turn"); log(`▶️ ${poss(G.turn)} turn.`);
     updateChrome(); draw();
     if (G.turn===1) setTimeout(aiTurn,600);
   };
@@ -2846,7 +2906,7 @@ document.addEventListener("pointerdown",e=>{
     const p=toWorld(e.clientX,e.clientY);
     let s=shipAt(p);
     if (!s) s=G.ships.filter(x=>x.owner===0).sort((x,y)=>dist(p,x)-dist(p,y))[0];
-    if (s&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
+    if (s&&s.owner===0&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
   });
   canvas.addEventListener("pointermove",e=>{
     if (!setupDrag) return;
@@ -2873,6 +2933,8 @@ function applyVolumes(){
   if (musicEl){ musicEl.volume=volMusic;
     if (volMusic>0 && !document.hidden) musicEl.play().catch(()=>{}); else musicEl.pause(); }
   if (sfxGain) sfxGain.gain.value=volSfx;
+  if (seaEl){ seaEl.volume=volSfx*0.14;
+    if (volSfx>0 && !document.hidden) seaEl.play().catch(()=>{}); else seaEl.pause(); }
   if (masterGain) masterGain.gain.value=1;
   muted=false;
 }
