@@ -1181,7 +1181,7 @@ function drawNow(){
   if (G.mode==="shoot" && s && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
       c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
-      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+26,0,7); c.stroke(); c.setLineDash([]);
+      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r,0,7); c.stroke(); c.setLineDash([]);
       c.fillStyle="#ffe9a8"; c.font="bold 24px Georgia"; c.textAlign="center";
       textU(c,label, s.x, s.y-r-34);
     }
@@ -1703,6 +1703,7 @@ function selectShip(ship){
   else { updateChrome(); draw(); }
 }
 function handleClick(p){
+  if (window.__busy) return;
   if (G.phase==="setup") return;
   if (G.phase==="chooseHome"){
     const isle = islandAt(p); if (isle) chooseHome(isle);
@@ -2141,7 +2142,7 @@ function cannonShots(ship, target){
     const rank=+c[0], from=mastPos(ship,i);
     const [a,b]=hullSeg(target);
     const range = SEG_LEN[c[1]] * (e.doubleRange?2:1);
-    const inRange = segPointDist(from,a,b) <= range + shipRadius(target);
+    const inRange = segPointDist(from,a,b) <= range;
     let blocked = e.noBlockLoF ? false
       : lineBlocked(from, {x:target.x,y:target.y}, target, ship);
     if (te.lRangeImmune && c[1]==="L") blocked=true;
@@ -2154,13 +2155,14 @@ function cannonShots(ship, target){
   if (hasCrew(ship,"musketeer")){
     const from={x:ship.x,y:ship.y}, [a,b]=hullSeg(target);
     shots.push({mast:-1, rank:3, range:"S", label:"3S (Musketeer)",
-      inRange: segPointDist(from,a,b) <= S_LEN + shipRadius(target)*0.4,
+      inRange: segPointDist(from,a,b) <= S_LEN,
       blocked: lineBlocked(from,{x:target.x,y:target.y},target,ship)});
   }
   return shots;
 }
 const DIE_FACES=["⚀","⚁","⚂","⚃","⚄","⚅"];
 function diceRoll(labels,title="🎲 Fire!"){
+  window.__busy=true;
   return new Promise(resolve=>{
     const values=labels.map(()=>d6());
     const ov=document.createElement("div"); ov.className="overlay dice-overlay";
@@ -2192,10 +2194,10 @@ function diceRoll(labels,title="🎲 Fire!"){
                 w.classList.add(results[i]?"die-hit":"die-miss");
                 w.querySelector(".die-label").textContent=labels[i]+(results[i]?" 💥 HIT":" miss");
               }); },
-              close(){ ov.remove(); }
+              close(){ ov.remove(); window.__busy=false; }
             };
             resolve(values);
-          } else { ov.remove(); resolve(values); }
+          } else { ov.remove(); window.__busy=false; resolve(values); }
         },800);
       },650);
     });
@@ -2235,7 +2237,8 @@ async function resolveShoot(ship, target){
     rolls.push(`${s.label}: 🎲${r}${bonus?"+"+bonus:""}${s.needSix?" (needs 6)":""} ${hit?"💥 HIT":"miss"}`);
     return hit;
   };
-  const diceValues = await diceRoll(firing.map(s=>s.label), `${def(ship).name} firing at ${def(target).name}!`);
+  const diceValues = await diceRoll(firing.map(s=>s.label),
+    `<span style="color:${PLAYER_COLORS[ship.owner]}">${def(ship).name}</span> firing at <span style="color:${PLAYER_COLORS[target.owner]}">${def(target).name}</span>!`);
   const shotResults=[];
   let diceIdx=0; const origD6=d6;
   // rollShot uses d6(); feed it the shown dice in order
@@ -2571,6 +2574,7 @@ function endGame(winner, why){
   return true;
 }
 function endTurn(){
+  if (window.__busy) return;
   if (G.mode) return;
   pushUndo();
   for (const s of G.ships) s.captainShootPending=false;
@@ -3389,7 +3393,7 @@ function showMastChoice(ship, standing, title, text){
     const d=def(ship), n=d.masts;
     $("#modal-title").textContent=title;
     const zones=d.cannons.map((c,i)=>{
-      const left=n===1?38:8+ (84-16)*(i/(n-1));
+      const left=n===1?38:8+ (84-16)*((n-1-i)/(n-1));
       const can=standing.includes(i);
       return can?`<div class="mast-zone" data-mast="${i}" title="Remove mast ${i+1} (${c})"
         style="left:${left-8}%;width:16%"><span>${c}</span></div>`:"";
