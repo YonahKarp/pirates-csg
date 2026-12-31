@@ -766,18 +766,162 @@ function poseCollides(ship, x, y, heading){
   }
   return null;
 }
-function lineBlocked(from, to, ignoreShip, alsoIgnore){
+// Capture the board footprint used for targeting. Sails only count while standing.
+const SHOT_EPS = 1e-7;
+function shotEllipse(x, y, rx, ry, heading=0, count=24){
+  const cos=Math.cos(heading), sin=Math.sin(heading);
+  return Array.from({length:count}, (_,i)=>{
+    const angle=i*2*Math.PI/count, u=rx*Math.cos(angle), v=ry*Math.sin(angle);
+    return {x:x+u*cos-v*sin, y:y+u*sin+v*cos};
+  });
+}
+function shotShipOutline(ship){
+  const [len,wid]=SHIP_DIMS[def(ship).masts];
+  const outline=[shotEllipse(ship.x,ship.y,len/2,wid/2,ship.heading)];
+  ship.mastsUp.forEach((up,i)=>{
+    if (!up) return;
+    const mast=mastPos(ship,i);
+    outline.push(shotEllipse(mast.x,mast.y,wid*0.475,wid*0.775,ship.heading,16));
+  });
+  if (FLAG_IMG[def(ship).faction] && !def(ship).creature){
+    const cos=Math.cos(ship.heading), sin=Math.sin(ship.heading), stern=-len/2+4;
+    outline.push([[stern,-34],[stern+44,-34],[stern+44,-7],[stern,-7]].map(([x,y])=>({
+      x:ship.x+x*cos-y*sin,y:ship.y+x*sin+y*cos
+    })));
+  }
+  return outline;
+}
+function shotObstacles(ship,target,from,range,skipShips,mast){
+  const obstacles=[];
   for (const isle of G.islands){
-    if (alsoIgnore && alsoIgnore.dockedId===isle.id) continue;
-    if (ignoreShip && ignoreShip.dockedId===isle.id) continue;
-    if (segPointDist(isle, from, to) < isle.r*0.72) return true;
+    const radius=isle.r*0.72;
+    if (isle.id===ship.dockedId || isle.id===target.dockedId || dist(from,isle)>range+radius) continue;
+    const reason=isle.homeOf==null ? "Blocked by wild island" : "Blocked by home island";
+    obstacles.push({outline:[shotEllipse(isle.x,isle.y,radius,radius)], reason});
   }
-  for (const o of G.ships){
-    if (o.sunk || o===ignoreShip || o===alsoIgnore) continue;
-    const [a,b]=hullSeg(o);
-    if (segSegDist(from,to,a,b) < shipRadius(o)*0.9) return true;
+  if (!skipShips){
+    for (const other of G.ships){
+      if (other.sunk || other.uid===ship.uid || other.uid===target.uid || dist(from,other)>range+shotShipRadius(other)) continue;
+      obstacles.push({outline:shotShipOutline(other),reason:"Blocked by "+def(other).name});
+    }
   }
-  return false;
+  if (mast>=0){
+    const wid=SHIP_DIMS[def(ship).masts][1];
+    ship.mastsUp.forEach((up,i)=>{
+      if (!up || i===mast) return;
+      const other=mastPos(ship,i);
+      obstacles.push({outline:[shotEllipse(other.x,other.y,4,wid*0.775,ship.heading,12)],
+        reason:"Blocked by own mast "+(i+1)});
+    });
+  }
+  return obstacles;
+}
+function shotShipRadius(ship){
+  const [len,wid]=SHIP_DIMS[def(ship).masts];
+  return Math.max(Math.hypot(len/2,34),len*0.26+wid*0.775);
+}
+function shotEdges(outline){
+  return outline.flatMap(polygon=>polygon.map((a,i)=>{
+    const b=polygon[(i+1)%polygon.length];
+    return {a,x:b.x-a.x,y:b.y-a.y};
+  }));
+}
+function shotCross(ax,ay,bx,by){ return ax*by-ay*bx; }
+function shotInside(point,outline){
+  return outline.some(polygon=>polygon.every((a,i)=>{
+    const b=polygon[(i+1)%polygon.length];
+    return shotCross(b.x-a.x,b.y-a.y,point.x-a.x,point.y-a.y)>=-SHOT_EPS;
+  }));
+}
+function shotNearest(from,edges){
+  let nearest=null, distance=Infinity;
+  for (const {a,x,y} of edges){
+    const t=clamp(((from.x-a.x)*x+(from.y-a.y)*y)/(x*x+y*y),0,1);
+    const point={x:a.x+t*x,y:a.y+t*y}, d=dist(from,point);
+    if (d<distance){ nearest=point; distance=d; }
+  }
+  return {point:nearest,distance};
+}
+// Intersect a ray with an edge. With a unit direction, the result is a distance.
+function shotRayEdge(from,dx,dy,edge){
+  const divisor=shotCross(dx,dy,edge.x,edge.y);
+  if (Math.abs(divisor)<SHOT_EPS) return Infinity;
+  const x=edge.a.x-from.x,y=edge.a.y-from.y;
+  const alongEdge=shotCross(x,y,dx,dy)/divisor;
+  const alongRay=shotCross(x,y,edge.x,edge.y)/divisor;
+  return alongEdge>=-SHOT_EPS && alongEdge<=1+SHOT_EPS && alongRay>=-SHOT_EPS
+    ? Math.max(0,alongRay) : Infinity;
+}
+function shotRayHit(from,dx,dy,edges,maxDistance){
+  let first=maxDistance;
+  for (const edge of edges) first=Math.min(first,shotRayEdge(from,dx,dy,edge));
+  return first;
+}
+function shotPath(from,nearest,edges,obstacles,range){
+  const aim=Math.atan2(nearest.point.y-from.y,nearest.point.x-from.x);
+  function trace(angle,distance){
+    const dx=Math.cos(angle), dy=Math.sin(angle);
+    let stop=distance, reason=null;
+    for (const obstacle of obstacles){
+      const hit=obstacle.containsOrigin ? 0 : shotRayHit(from,dx,dy,obstacle.edges,stop);
+      if (hit<stop-SHOT_EPS){ stop=hit; reason=obstacle.reason; }
+    }
+    return {to:{x:from.x+dx*stop,y:from.y+dy*stop},reason};
+  }
+  const closest=trace(aim,nearest.distance);
+  if (!closest.reason) return closest;
+
+  // Between consecutive events the target, range limit, and obstacles keep
+  // the same order along a ray. Check event rays and a ray within each gap.
+  const angles=[-Math.PI,0,Math.PI];
+  const add=(x,y)=>angles.push(Math.atan2(y-from.y,x-from.x));
+  const blockerEdges=obstacles.flatMap(obstacle=>obstacle.edges);
+  for (const {a} of [...edges,...blockerEdges]) add(a.x,a.y);
+  for (const {a,x,y} of edges){
+    const px=a.x-from.x, py=a.y-from.y, lengthSq=x*x+y*y;
+    const projection=px*x+py*y;
+    const delta=projection*projection-lengthSq*(px*px+py*py-range*range);
+    if (delta>=0){
+      const root=Math.sqrt(delta);
+      for (const t of [(-projection-root)/lengthSq,(-projection+root)/lengthSq])
+        if (t>=0 && t<=1) add(a.x+x*t,a.y+y*t);
+    }
+    for (const blocker of blockerEdges){
+      const t=shotRayEdge(a,x,y,blocker);
+      if (t<=1) add(a.x+x*t,a.y+y*t);
+    }
+  }
+  angles.sort((a,b)=>a-b);
+  for (let i=0;i<angles.length;i++){
+    const a=angles[i], b=angles[i+1]??a;
+    for (const angle of b-a>SHOT_EPS ? [a,(a+b)/2] : [a]){
+      const distance=shotRayHit(from,Math.cos(angle),Math.sin(angle),edges,Infinity);
+      if (distance>range+SHOT_EPS) continue;
+      const path=trace(angle,distance);
+      if (!path.reason) return path;
+    }
+  }
+  return closest;
+}
+function cannonPath(ship,target,from,mast,range,extendedRange,targetEdges,targetOutline,skipShips,restriction){
+  const nearest=shotInside(from,targetOutline) ? {point:from,distance:0} : shotNearest(from,targetEdges);
+  if (nearest.distance>extendedRange+SHOT_EPS){
+    const fraction=extendedRange/nearest.distance;
+    return {from,to:{x:from.x+(nearest.point.x-from.x)*fraction,y:from.y+(nearest.point.y-from.y)*fraction},
+      inRange:false,blocked:false,reason:"Out of range"};
+  }
+  if (restriction) return {from,to:nearest.point,inRange:true,blocked:true,reason:restriction};
+
+  const obstacles=shotObstacles(ship,target,from,extendedRange,skipShips,mast).map(obstacle=>({
+    reason:obstacle.reason, edges:shotEdges(obstacle.outline), containsOrigin:shotInside(from,obstacle.outline)
+  }));
+  if (nearest.distance<=range+SHOT_EPS){
+    const path=shotPath(from,nearest,targetEdges,obstacles,range);
+    if (!path.reason || range===extendedRange)
+      return {from,...path,inRange:true,blocked:!!path.reason,needSix:false};
+  }
+  const path=shotPath(from,nearest,targetEdges,obstacles,extendedRange);
+  return {from,...path,inRange:true,blocked:!!path.reason,needSix:!path.reason};
 }
 
 /* ---------- chrome / inspector ---------- */
@@ -1175,15 +1319,20 @@ function drawNow(){
       c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
       textU(c,"💥 attack "+def(over).name, over.x, over.y-owid/2-34);
-      (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading},over]);
-    }
-  }
-  if (G.mode==="shoot" && s && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
-    for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
-      c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
-      c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r,0,7); c.stroke(); c.setLineDash([]);
-      c.fillStyle="#ffe9a8"; c.font="bold 24px Georgia"; c.textAlign="center";
-      textU(c,label, s.x, s.y-r-34);
+      (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,null,over]);
+    } else {
+      c.save();
+      c.strokeStyle="rgba(255,220,120,.3)";
+      c.lineWidth=1.5/cam.scale;
+      c.setLineDash([6/cam.scale,6/cam.scale]);
+      def(s).cannons.forEach((cannon,i)=>{
+        if (!s.mastsUp[i]) return;
+        const mast=mastPos(s,i), range=SEG_LEN[cannon[1]];
+        for (const radius of fx(s).doubleRange ? [range,range*2] : [range]){
+          c.beginPath(); c.arc(mast.x,mast.y,radius,0,2*Math.PI); c.stroke();
+        }
+      });
+      c.restore();
     }
   }
   // move preview — uses the exact same sailPlan as the actual move,
@@ -1833,30 +1982,45 @@ function showRadial(plan){ hideRadial(); return;
     radialEl.style.width=radialEl.style.height=(rad*2)+"px"; }
 }
 function drawCannonPreview(c, ship, plan, onlyFoe){
-  const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
-  for (const foe of G.ships){
-    if (foe.owner===ship.owner || foe.sunk || (onlyFoe&&foe!==onlyFoe)) continue;
-    const shots=cannonShots(ghost,foe).filter(s=>s.inRange);
-    if (!shots.length) continue;
-    const [flen,fwid]=SHIP_DIMS[def(foe).masts];
-    c.strokeStyle="#ff5a3c"; c.lineWidth=4/cam.scale;
-    c.beginPath(); c.ellipse(foe.x,foe.y,flen/2+14,fwid/2+14,foe.heading,0,7); c.stroke();
-    for (const s of shots){
-      const from=s.mast>=0?mastPos(ghost,s.mast):{x:ghost.x,y:ghost.y};
-      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
-      c.strokeStyle=s.blocked?"rgba(255,90,70,.75)":"rgba(80,255,140,.95)"; c.lineWidth=4/cam.scale;
-      if(s.blocked)c.setLineDash([8,7]);
-      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke(); c.setLineDash([]);
-      const ang=Math.atan2(foe.y-my,foe.x-mx);
-      c.fillStyle=s.blocked?"#ff5a46":"#50ff8c"; c.beginPath();
-      c.moveTo(foe.x,foe.y);
-      c.lineTo(foe.x-Math.cos(ang-0.45)*22,foe.y-Math.sin(ang-0.45)*22);
-      c.lineTo(foe.x-Math.cos(ang+0.45)*22,foe.y-Math.sin(ang+0.45)*22);
-      c.closePath(); c.fill();
-      c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
-      textU(c,s.label,mx,my-8);
-    }
+  const attacker=plan ? {...ship,x:plan.x,y:plan.y,heading:plan.heading} : ship;
+  for (const foe of onlyFoe ? [onlyFoe] : G.ships){
+    if (foe.owner===ship.owner || foe.sunk) continue;
+    const shots=cannonShots(attacker,foe).filter(shot=>onlyFoe || shot.inRange);
+    for (const shot of shots) drawCannonPath(c,shot);
   }
+}
+function canFireShot(shot){ return shot.inRange && !shot.blocked; }
+function drawCannonPath(c,shot){
+  // Both Longship dice use the same route. Draw their line once.
+  if (shot.secondDie) return;
+  const {from,to}=shot, clear=canFireShot(shot), scale=cam.scale;
+  c.save();
+  c.lineWidth=3/scale;
+  c.strokeStyle=clear ? "#50ff8c" : "#ff635a";
+  c.lineCap="round";
+  if (!clear) c.setLineDash([3/scale,6/scale]);
+  c.beginPath(); c.moveTo(from.x,from.y); c.lineTo(to.x,to.y); c.stroke();
+  c.setLineDash([]);
+  const r=5/scale;
+  c.beginPath();
+  if (clear){
+    c.arc(to.x,to.y,r,0,2*Math.PI);
+  } else {
+    c.moveTo(to.x-r,to.y-r); c.lineTo(to.x+r,to.y+r);
+    c.moveTo(to.x-r,to.y+r); c.lineTo(to.x+r,to.y-r);
+  }
+  c.stroke();
+  const text=[shot.previewLabel||shot.label,shot.reason || (shot.needSix ? "Needs 6" : "")].filter(Boolean).join(" · ");
+  const x=from.x+(to.x-from.x)*0.62;
+  const y=from.y+(to.y-from.y)*0.62-(viewFlip()?-1:1)*(13+Math.max(0,shot.mast)*16)/scale;
+  c.font="bold "+(12/scale)+"px Georgia";
+  c.textAlign="center"; c.textBaseline="middle";
+  const width=c.measureText(text).width+12/scale;
+  c.fillStyle="rgba(25,13,8,.94)";
+  c.beginPath(); c.roundRect(x-width/2,y-8/scale,width,16/scale,4/scale); c.fill();
+  c.fillStyle=clear ? "#b6ffcf" : "#ffb4a9";
+  textU(c,text,x,y);
+  c.restore();
 }
 function sailPlan(ship, seg, p){
   const bow = bowPos(ship);
@@ -2155,27 +2319,29 @@ function startShoot(ship){
 }
 function cannonShots(ship, target){
   const shots=[], e=fx(ship), te=fx(target);
-  const closeImmune = te.closeImmune && dist(ship,target) < S_LEN;
+  const atHome=islandById(target.dockedId)?.homeOf===target.owner;
+  const homeRestriction=atHome ? "Protected at home island" : null;
+  const closeRestriction=te.closeImmune && dist(ship,target)<S_LEN ? "Immune to ships within S" : null;
+  const targetOutline=shotShipOutline(target), targetEdges=shotEdges(targetOutline);
   def(ship).cannons.forEach((c,i)=>{
     if (!ship.mastsUp[i]) return;
-    const rank=+c[0], from=mastPos(ship,i);
-    const [a,b]=hullSeg(target);
-    const range = SEG_LEN[c[1]] * (e.doubleRange?2:1);
-    const inRange = segPointDist(from,a,b) <= range;
-    let blocked = e.noBlockLoF ? false
-      : lineBlocked(from, {x:target.x,y:target.y}, target, ship);
-    if (te.lRangeImmune && c[1]==="L") blocked=true;
-    if (closeImmune) blocked=true;
-    const shot={mast:i, rank, range:c[1], inRange, blocked, label:c,
-      needSix: !!e.doubleRange && segPointDist(from,a,b) > SEG_LEN[c[1]]};
+    const from=mastPos(ship,i), range=SEG_LEN[c[1]];
+    const restriction=homeRestriction || closeRestriction ||
+      (te.lRangeImmune && c[1]==="L" ? "Immune to L cannons" : null);
+    const path=cannonPath(ship,target,from,i,range,range*(e.doubleRange?2:1),
+      targetEdges,targetOutline,e.noBlockLoF,restriction);
+    const longship=e.keywords.has("Longship");
+    const shot={mast:i,rank:+c[0],range:c[1],label:c,...path};
     shots.push(shot);
-    if (e.keywords.has("Longship")) shots.push({...shot, label:c+" (2nd die)"});
+    if (longship){
+      shot.previewLabel=c+" ×2";
+      shots.push({...shot,label:c+" (2nd die)",secondDie:true});
+    }
   });
   if (hasCrew(ship,"musketeer")){
-    const from={x:ship.x,y:ship.y}, [a,b]=hullSeg(target);
-    shots.push({mast:-1, rank:3, range:"S", label:"3S (Musketeer)",
-      inRange: segPointDist(from,a,b) <= S_LEN,
-      blocked: lineBlocked(from,{x:target.x,y:target.y},target,ship)});
+    const from={x:ship.x,y:ship.y};
+    const path=cannonPath(ship,target,from,-1,S_LEN,S_LEN,targetEdges,targetOutline,false,homeRestriction);
+    shots.push({mast:-1,rank:3,range:"S",label:"3S (Musketeer)",...path});
   }
   return shots;
 }
@@ -2233,11 +2399,11 @@ async function resolveShoot(ship, target){
     updateChrome(); draw(); return;
   }
   const shots = cannonShots(ship,target);
-  const firing = shots.filter(s=>s.inRange && !s.blocked);
+  const firing = shots.filter(canFireShot);
   if (!firing.length){
-    const why = shots.every(s=>!s.inRange) ? "out of range of every cannon" :
-      "every line of fire is blocked by an island or ship";
-    hint(`${def(target).name} is ${why}. ${def(ship).name}'s action is not used up — move or pick another target.`);
+    const reasons=[...new Set(shots.map(shot=>shot.reason).filter(Boolean))];
+    const detail=reasons.length ? " "+reasons.join(" · ")+"." : "";
+    hint(`No clear shot at ${def(target).name}.${detail} Pick another target or move.`);
     backToMove();
     updateChrome(); draw(); return;
   }
@@ -2273,7 +2439,7 @@ async function resolveShoot(ship, target){
   }
   if (window.__diceOverlay) window.__diceOverlay.mark(shotResults.map(r=>r.hit));
   await sleep(650);
-  for (const {s,hit} of shotResults) await animateShot(ship,target,s,hit);
+  for (const {s,hit} of shotResults) await animateShot(s,hit);
   if (window.__diceOverlay){ window.__diceOverlay.close(); window.__diceOverlay=null; }
   // Cannoneer: once per turn, one missed cannon shoots again
   if (missed.length && hasCrew(ship,"cannoneer") && !ship.cannoneerUsed){
@@ -2281,14 +2447,14 @@ async function resolveShoot(ship, target){
     const yes = isComputer(ship.owner) ? true : await showModal("Cannoneer",
       `${def(ship).name}'s Cannoneer may re-shoot one missed cannon (${best.label}). Fire again?`,
       [{label:"Hold fire",value:false},{label:"Shoot again",value:true,primary:true}]);
-    if (yes){ ship.cannoneerUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(ship,target,best,h); }
+    if (yes){ ship.cannoneerUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(best,h); }
   }
   if (missed.length && (fx(ship).rerollAny || fx(ship).rerollMiss) && !ship.rerollUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
     const yes = isComputer(ship.owner) ? true : await showModal("Reroll",
       `${def(ship).name} may reroll one missed cannon (${best.label}). Reroll?`,
       [{label:"Keep the miss",value:false},{label:"Reroll",value:true,primary:true}]);
-    if (yes){ ship.rerollUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(ship,target,best,h); }
+    if (yes){ ship.rerollUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(best,h); }
   }
   log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
   target.shotAtTurn = G.turnNum*2+G.turn;
@@ -2900,7 +3066,7 @@ async function aiAct(ship){
   const foes=G.ships.filter(s=>s.owner===0&&!s.sunk);
   let best=null,bestScore=-1;
   for (const foe of foes){
-    const shots=cannonShots(ship,foe).filter(s=>s.inRange&&!s.blocked);
+    const shots=cannonShots(ship,foe).filter(canFireShot);
     const exp=shots.reduce((t,s)=>t+(6-s.rank)/6,0);
     const score=(exp*10 + (mastsUp(foe)<=shots.length?6:0) + foe.treasure.length*2 + (6-mastsUp(foe)))
       *(aiLevel>=2?1:Math.random());
@@ -2954,8 +3120,8 @@ async function aiAct(ship){
         if (plan.travelled<SEG_LEN[seg]*0.55) sc-=140;
         if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
         for (const foe of foes){
-          const mine=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked).length;
-          const theirs=cannonShots(foe,ghost).filter(s=>s.inRange&&!s.blocked).length;
+          const mine=cannonShots(ghost,foe).filter(canFireShot).length;
+          const theirs=cannonShots(foe,ghost).filter(canFireShot).length;
           sc+=mine*(ship.treasure.length?2:14);
           sc-=theirs*(ship.treasure.length||mastsUp(ship)<=2?16:5);
           if (bowTouchesShip(ghost,foe)) sc+=mastsUp(ship)>mastsUp(foe)?120:-80;
@@ -2975,7 +3141,7 @@ async function aiAct(ship){
   // shoot after move if in range (captain or level>=2 aggression)
   if (ship.captainShootPending||aiLevel>=2){
     let b2=null; for (const foe of foes)
-      if (cannonShots(ship,foe).some(s=>s.inRange&&!s.blocked)) b2=foe;
+      if (cannonShots(ship,foe).some(canFireShot)) b2=foe;
     if (b2) await resolveShoot(ship,b2);
   }
   updateChrome(); draw();
@@ -3098,7 +3264,7 @@ function maybeAutoPass(){
   if (!mine.length) return;
   const anyAction=mine.some(s=>!s.actionUsed && !(isDerelict(s)&&!canExploreShip(s)&&!(s.dockedId&&islandById(s.dockedId).homeOf===0)));
   const anyShot=mine.some(s=>s.captainShootPending && G.ships.some(f=>f.owner!==0&&!f.sunk&&
-    cannonShots(s,f).some(sh=>sh.inRange&&!sh.blocked)));
+    cannonShots(s,f).some(canFireShot)));
   const anyEffect=mine.some(s=>fx(s).extraAction&&s.actionUsed&&!s.extraUsed);
   if (anyAction||anyShot||anyEffect) return;
   clearTimeout(_autoPassT);
@@ -3207,10 +3373,10 @@ function drawFxAnims(c){
   }
   if (fxAnims.length) requestAnimationFrame(draw);
 }
-async function animateShot(ship,target,shot,hit){
-  const from=shot.mast>=0?mastPos(ship,shot.mast):{x:ship.x,y:ship.y};
-  const spread=hit?18:64, ang=Math.random()*Math.PI*2;
-  const to={x:target.x+Math.cos(ang)*spread*Math.random(),y:target.y+Math.sin(ang)*spread*Math.random()*0.6};
+async function animateShot(shot,hit){
+  const {from}=shot;
+  const ang=Math.random()*Math.PI*2;
+  const to=hit ? shot.to : {x:shot.to.x+Math.cos(ang)*64,y:shot.to.y+Math.sin(ang)*38};
   sfx("cannon");
   if (typeof online!=="undefined"&&online) onlineSend({type:"fx-shot",from,to,hit});
   fxAnims.push({kind:"ball",from,to,t0:performance.now(),dur:420});
@@ -3377,7 +3543,7 @@ function applyVolumes(){
   };
 })();
 
-/* Hover a mast die in sidebar: arcs to anything that cannon can hit */
+/* Hover a mast die in the sidebar to inspect its line of fire. */
 let hoverMast=null;
 document.addEventListener("mouseover",e=>{
   const el=e.target.closest&&e.target.closest(".mast-die");
@@ -3390,22 +3556,10 @@ document.addEventListener("mouseover",e=>{
     _drawFx(c);
     if (!hoverMast||!G) return;
     const ship=shipById(hoverMast.ship); if(!ship||ship.sunk) return;
-    const from=mastPos(ship,hoverMast.mast);
     for (const foe of G.ships){
       if (foe.owner===ship.owner||foe.sunk) continue;
-      const shot=cannonShots(ship,foe).find(s=>s.mast===hoverMast.mast&&s.inRange&&!s.blocked);
-      if (!shot) continue;
-      const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
-      c.strokeStyle="rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
-      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
-      const ang=Math.atan2(foe.y-my,foe.x-mx);
-      c.fillStyle=s.blocked?"#ff5a46":"#50ff8c"; c.beginPath();
-      c.moveTo(foe.x,foe.y);
-      c.lineTo(foe.x-Math.cos(ang-0.45)*24,foe.y-Math.sin(ang-0.45)*24);
-      c.lineTo(foe.x-Math.cos(ang+0.45)*24,foe.y-Math.sin(ang+0.45)*24);
-      c.closePath(); c.fill();
-      c.font="bold 26px Georgia"; c.textAlign="center"; c.fillStyle="#ffd98a";
-      textU(c,shot.label,mx,my-8);
+      const shot=cannonShots(ship,foe).find(s=>s.mast===hoverMast.mast&&s.inRange);
+      if (shot) drawCannonPath(c,shot);
     }
   };
 })();
