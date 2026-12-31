@@ -2756,7 +2756,7 @@ const AI_FLEETS={
  2:[{defId:"sm052",crew:["captain"]},{defId:"sm074",crew:["explorer"]},{defId:"sm025",crew:["helmsman"]}],
  3:[{defId:"sm041",crew:["captain"]},{defId:"sm069",crew:["helmsman"]}],                        // 43->trim below
 };
-AI_FLEETS[3]=[{defId:"sm073",crew:["explorer"]},{defId:"sm011",crew:["captain","explorer","helmsman"]},{defId:"sm018",crew:["explorer"]},{defId:"sm027",crew:[]}]; // 13+16+7+4=40
+AI_FLEETS[3]=[{defId:"sm018",crew:["helmsman","explorer"]},{defId:"sm050",crew:["captain"]},{defId:"sm076",crew:["captain"]},{defId:"sm017",crew:[]}]; // 9+12+14+5=40
 function loadTeams(){
   try{ const t=JSON.parse(localStorage.getItem("pirates-teams-v1")||"null");
     if (Array.isArray(t)&&t.length) return t; }catch(e){}
@@ -2869,66 +2869,6 @@ $("#fleet-name").addEventListener("input",()=>renderBuilder());
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function aiPace(start){ const left=1000-(performance.now()-start); if (left>0) await sleep(left); }
-// Frozen tactical model trained on paired continuations.
-const AI_TACTICS_MODEL={
-  "bank": {
-    weights: [0.013881338133108486,0.0030550530863103194,0.0059456384048652035,-0.003930259816854154,-0.004473553433411204,0.024623391912222365,-0.0011159245623071341,0.018268736961628954,0.004441769958311766,-0.004478359366771344,0.007157112924206333,0.0003851286471229719,0.0021414614697708345,0.0007766396458447827,0.0023996837276681958,-0.0059253047587783676,-0.0048213074906187465,0.0029141973350865122,0.004089593117789541],
-    means: [0.21854166666666658,-0.026666666666666682,0.22433333333333394,0.115,0.3789371646880848,0.7625000000000002,0.20576388888888897,0.2929166666666667,0.2275,0.20416666666666683,0.255,0.29234447990490575,0.2910153917292616,0.10479166666666663,0.09298611111111109,0.46173852532511783,0.007916666666666664,0.004166666666666667,0.3839999999999996],
-    scales: [0.1232937366053568,0.34953937943782204,0.14555296859448372,0.31902194281898477,0.14746505917331984,0.25192178018848066,0.12265215968842373,0.26711908237089094,0.419218022036265,0.08239049972202175,0.43586121644395037,0.08921862573506371,0.08928508102768466,0.11580616437967942,0.11097819741249149,0.37664037343337603,0.0354509637856764,0.026020824993326704,0.3289538974790638],
-    intercept: -0.002910284343922774,
-    threshold: 0.035
-  }
-};
-function aiChooseTactic(family,options){
-  const model=AI_TACTICS_MODEL[family];
-  if (!model) return -1;
-  let best=model.threshold, action=-1;
-  for (let i=0;i<options.length;i++){
-    const score=model.weights.reduce((sum,weight,j)=>
-      sum+weight*(options[i][j]-model.means[j])/model.scales[j],model.intercept);
-    if (score>best){ best=score; action=i; }
-  }
-  return action;
-}
-function aiTacticalContext(){
-  return [Math.min(1,G.turnNum/60),(G.players[1].gold-G.players[0].gold)/15];
-}
-function aiTacticalSpeed(ship){
-  return moveSegments(ship).reduce((total,seg)=>total+SEG_LEN[seg],0)||140;
-}
-function aiTacticalETA(ship,isle,speed=aiTacticalSpeed(ship)){
-  return Math.min(8,Math.max(0,dist(ship,isle)-isle.r)/speed);
-}
-function aiTacticalCargo(ship){
-  return ship.treasure.reduce((total,gold)=>total+gold,0);
-}
-function aiTacticalBank(ship,target,shots,foes,choose){
-  if (!ship.treasure.length || !canMoveShip(ship)) return false;
-  const home=islandById(G.players[1].homeId);
-  const gold=aiTacticalCargo(ship);
-  const hits=shots.reduce((total,shot)=>total+(7-shot.rank)/6,0);
-  let enemyFire=0,fireFromTarget=0,closestEnemy=4,foesNearHomePath=0;
-  for (const foe of foes){
-    const distance=dist(ship,foe)/L_LEN;
-    closestEnemy=Math.min(closestEnemy,distance);
-    if (distance<2 && segPointDist(foe,ship,home)<S_LEN/2) foesNearHomePath++;
-    if (distance>=2 || !mastsUp(foe)) continue;
-    const expected=cannonShots(foe,ship).reduce((sum,cannon)=>
-      sum+(cannon.inRange && !cannon.blocked?(7-cannon.rank)/6:0),0);
-    enemyFire+=expected;
-    if (foe===target) fireFromTarget=expected;
-  }
-  const alliesNearHomePath=G.ships.filter(ally=>ally!==ship && ally.owner===ship.owner &&
-    !ally.sunk && dist(ship,ally)<2*L_LEN && segPointDist(ally,ship,home)<S_LEN/2).length;
-  const homeHeading=Math.atan2(home.y-ship.y,home.x-ship.x);
-  const features=[...aiTacticalContext(),gold/15,Number(G.players[1].gold+gold>15),
-    aiTacticalETA(ship,home)/8,mastsUp(ship)/def(ship).masts,hits/6,mastsUp(target)/6,
-    Number(target.treasure.length>0),foes.filter(foe=>dist(ship,foe)<2*L_LEN).length/6,
-    Number(hasCrew(ship,"captain")),Math.min(4,dist(ship,target)/L_LEN)/4,closestEnemy/4,
-    Math.min(6,enemyFire)/6,Math.min(6,fireFromTarget)/6,Math.abs(angDiff(homeHeading,ship.heading))/Math.PI,
-    alliesNearHomePath/6,foesNearHomePath/6,G.players[0].gold/15];
-  return choose("bank",[features],G.turnNum)!==-1;
-}
 let aiClaims=new Set();
 async function aiTurn(){
   if (!G||G.over||G.turn!==1) return;
@@ -2946,8 +2886,7 @@ async function aiTurn(){
 async function aiAct(ship){
   if (ship.actionUsed) return;
   // explore
-  if (canExploreShip(ship)&&cargoFree(ship)>0 &&
-      (aiLevel!==3 || islandById(ship.dockedId).coins.length)){
+  if (canExploreShip(ship)&&cargoFree(ship)>0){
     const isle=islandById(ship.dockedId);
     ship.actionUsed=true;
     if (!isle.exploredBy.includes(1)) isle.exploredBy.push(1);
@@ -2960,21 +2899,17 @@ async function aiAct(ship){
   }
   // shoot best target
   const foes=G.ships.filter(s=>s.owner===0&&!s.sunk);
-  let best=null,bestScore=-1,bestShots=null;
+  let best=null,bestScore=-1;
   for (const foe of foes){
     const shots=cannonShots(ship,foe).filter(s=>s.inRange&&!s.blocked);
     const exp=shots.reduce((t,s)=>t+(6-s.rank)/6,0);
     const score=(exp*10 + (mastsUp(foe)<=shots.length?6:0) + foe.treasure.length*2 + (6-mastsUp(foe)))
       *(aiLevel>=2?1:Math.random());
-    if (shots.length&&score>bestScore){best=foe;bestScore=score;bestShots=shots;}
+    if (shots.length&&score>bestScore){best=foe;bestScore=score;}
   }
-  let prioritizeBank=false;
-  if (best&&canShootShip(ship)){
-    prioritizeBank=aiLevel===3 && aiTacticalBank(ship,best,bestShots,foes,aiChooseTactic);
-    if (!prioritizeBank){ await resolveShoot(ship,best); return; }
-  }
+  if (best&&canShootShip(ship)){ await resolveShoot(ship,best); return; }
   // repair when hurt and able
-  if (!prioritizeBank && mastsUp(ship)<def(ship).masts && (hasCrew(ship,"shipwright")||fx(ship).repairAnywhere||(ship.dockedId&&islandById(ship.dockedId).homeOf===1)) &&
+  if (mastsUp(ship)<def(ship).masts && (hasCrew(ship,"shipwright")||fx(ship).repairAnywhere||(ship.dockedId&&islandById(ship.dockedId).homeOf===1)) &&
       (mastsUp(ship)<=1 || (ship.dockedId&&islandById(ship.dockedId).homeOf===1))){
     ship.actionUsed=true;
     const i=ship.mastsUp.findIndex(up=>!up); ship.mastsUp[i]=true;
@@ -3006,29 +2941,16 @@ async function aiAct(ship){
     const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
     const bow=bowPos(ship);
     let aim={x:target.x,y:target.y};
-    let stopAtTarget=false;
-    const compareDock=aiLevel===3 && !ship.ghost && !def(ship).creature &&
-      (target.homeOf===null || target.homeOf===ship.owner);
-    const dockedIsle=ship.dockedId?islandById(ship.dockedId):null;
-    if (dockedIsle && target!==dockedIsle && guard===1){
-      const out=Math.atan2(ship.y-dockedIsle.y,ship.x-dockedIsle.x);
-      aim={x:ship.x+Math.cos(out)*SEG_LEN[seg]*1.6,y:ship.y+Math.sin(out)*SEG_LEN[seg]*1.6};
-    } else
     if (aiLevel===1) aim={x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
     else {
       // score candidate headings by where sailPlan actually ends up
-      let bestAim=aim,bestScore=-1e9,bestPlan=null,dockAim=null,dockPlan=null,dockScore=-Infinity;
-      for (let k=0;k<(compareDock?25:24);k++){
-        const direct=k===24;
-        const ang=direct?Math.atan2(target.y-bow.y,target.x-bow.x):ship.heading+(k/24)*Math.PI*2;
-        const length=direct?Math.max(8,dist(bow,target)-target.r-8):0;
-        const cand=direct?{x:bow.x+Math.cos(ang)*length,y:bow.y+Math.sin(ang)*length}:
-          {x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
+      let bestAim=aim,bestScore=-1e9;
+      for (let k=0;k<24;k++){
+        const ang=ship.heading+(k/24)*Math.PI*2;
+        const cand={x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
         const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
         const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
         let sc=-dist(plan,target)*1.0;
-        if (dist(plan,target)>dist(ship,target)+40) sc-=500;
-        if (plan.x<160||plan.y<160||plan.x>WORLD.w-160||plan.y>WORLD.h-160) sc-=600;
         if (plan.hit && !(plan.dockId&&target&&plan.dockId===target.id)) sc-=260;
         if (plan.travelled<SEG_LEN[seg]*0.55) sc-=140;
         if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
@@ -3040,22 +2962,13 @@ async function aiAct(ship){
           if (bowTouchesShip(ghost,foe)) sc+=mastsUp(ship)>mastsUp(foe)?120:-80;
         }
         if (aiLevel===2) sc+=Math.random()*60;
-        if (!direct && sc>bestScore){bestScore=sc;bestAim=cand;bestPlan=plan;}
-        if (compareDock && sc>dockScore && bowTouchesIsland(ghost,target)){
-          dockScore=sc;dockPlan=plan;dockAim=cand;
-        }
+        if (sc>bestScore){bestScore=sc;bestAim=cand;}
       }
       aim=bestAim;
-      const segmentsAfter=G.moveCtx.segments.length-G.moveCtx.idx-1;
-      if (dockPlan && bestPlan && !((bestPlan.hit || !segmentsAfter) &&
-          bowTouchesIsland({...ship,x:bestPlan.x,y:bestPlan.y,heading:bestPlan.heading},target))){
-        aim=dockAim; stopAtTarget=true;
-      }
     }
     moveTarget=aim;
     const before={x:ship.x,y:ship.y};
     await sailSegment(aim);
-    if (stopAtTarget && G.mode==="move" && bowTouchesIsland(ship,target)) await finishMove();
     if (ship.x===before.x&&ship.y===before.y) break;
     draw();
   }
