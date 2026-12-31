@@ -758,7 +758,11 @@ function poseCollides(ship, x, y, heading){
   for (const isle of G.islands) if (shipTouchesIsland(ghost, isle)) return {type:"island", isle};
   for (const o of G.ships){
     if (o.uid===ship.uid || o.sunk || o.uid===ship.towingId) continue;
-    if (shipsTouch(ghost, o)) return {type:"ship", ship:o};
+    if (shipsTouch(ghost, o)){
+      // already overlapping her (e.g. after a ram/tow): allow sailing away, not deeper
+      if (shipsTouch(ship,o) && Math.hypot(x-o.x,y-o.y) >= Math.hypot(ship.x-o.x,ship.y-o.y)-2) continue;
+      return {type:"ship", ship:o};
+    }
   }
   return null;
 }
@@ -2368,7 +2372,7 @@ async function applyHits(ship, target, hits){
     if (mastsUp(target)===0) break;
     const standing = target.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     let idx;
-    if (standing.length===1) idx=standing[0];
+    if (standing.length===1 || mastsToLose-k>=standing.length) idx=standing[0];
     else {
       const chooser = fx(ship).chooseMast ? ship.owner : target.owner;
       idx = isComputer(chooser) ? computerMastChoice(target, standing, fx(ship).chooseMast)
@@ -2500,7 +2504,11 @@ async function resolveBoarding(ship, victim, boarder){
   const canSteal = loser.treasure.length && cargoFree(winner)>0;
   const choice = isComputer(winner.owner) ? (canSteal ? "treasure" : loser.crew.length ? "crew" : "none")
     : await showModal("Boarding won",
-    `${PLAYER_NAMES[winner.owner]} (${def(winner).name}) wins the boarding party. Choose:`,
+    `${PLAYER_NAMES[winner.owner]} (${def(winner).name}) wins the boarding party. Choose:`
+    +(loser.crew.length?`<div class="crewlist" style="margin-top:10px">${loser.crew.map(id=>{
+        const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
+        return `<span class="crew-square" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+      }).join("")}</div><p class="fine">Crew aboard ${def(loser).name} — hover for effects.</p>`:""),
     [ ...(loser.crew.length?[{label:"Eliminate one crew",value:"crew"}]:[]),
       ...(canSteal?[{label:"Steal one treasure",value:"treasure",primary:true}]:[]),
       {label:"Take nothing",value:"none"} ]);
