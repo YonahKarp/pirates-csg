@@ -129,7 +129,7 @@ window.Ships3D={
   // builder preview: one ship, drag to rotate
   preview(cv,id){
     load(); if(!data){ setTimeout(()=>this.preview(cv,id),300); return; }
-    if(!cv._gl){ cv._gl=initGL(cv); cv._az=-0.6; cv._el=-0.9;
+    if(!cv._gl){ cv._gl=initGL(cv); cv._az=2.54; cv._el=-0.9;
       let drag=null;
       cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture(e.pointerId); });
       cv.addEventListener('pointermove',e=>{ if(!drag) return;
@@ -146,7 +146,7 @@ window.Ships3D={
     const g=gl.g; g.viewport(0,0,cv.width,cv.height);
     g.clearColor(0,0,0,0); g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
     const gm=data.geom[data.types[id]];
-    const sc=(Math.min(w,h)*0.92*DPR)/gm.ext;
+    const sc=(Math.min(w,h)*0.92*DPR*(cv._zoom||1))/gm.ext;
     let m=ortho(cv.width,cv.height);
     m=mul(m,trans(cv.width/2,cv.height/2,0));
     m=mul(m,scale(sc));

@@ -522,9 +522,9 @@ function renderBuilder(){
           if(!active && Math.hypot(ev.clientX-x0,ev.clientY-y0)>5){
             active=true; inlineShip3D(art,d);
           }
-          if(active){
+          if(active&&!window.__pinching){
             const cv=art.querySelector("canvas");
-            if(cv){ cv._az=(cv._az??-0.6)+(ev.clientX-last.x)*0.01;
+            if(cv){ cv._az=(cv._az??2.54)+(ev.clientX-last.x)*0.01;
               cv._el=Math.max(-1.5,Math.min(-0.1,(cv._el??-0.9)+(ev.clientY-last.y)*0.01));
               if(window.Ships3D) Ships3D.preview(cv,d.id); }
           }
@@ -2901,8 +2901,22 @@ function inlineShip3D(art,d){
     if(!inline3D||inline3D.art!==art) return;
     const r=art.getBoundingClientRect();
     art.innerHTML=`<canvas class="ship3d-inline" style="width:${r.width}px;height:${Math.max(120,r.height)}px;touch-action:none;cursor:grab"></canvas>`;
-    const cv=art.querySelector("canvas"); cv._az=-0.6; cv._el=-0.9;
-    if(window.Ships3D) Ships3D.preview(cv,d.id);
+    const cv=art.querySelector("canvas"); cv._az=2.54; cv._el=-0.9; cv._zoom=1;
+    const redraw=()=>{ if(window.Ships3D) Ships3D.preview(cv,d.id); };
+    cv.addEventListener("wheel",e=>{ e.preventDefault();
+      cv._zoom=Math.max(0.5,Math.min(3,cv._zoom*(e.deltaY<0?1.1:0.9))); redraw();
+    },{passive:false});
+    const pts=new Map(); let pinch0=0,zoom0=1;
+    cv.addEventListener("pointerdown",e=>{ pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pts.size===2){ const [p,q]=[...pts.values()];
+        pinch0=Math.hypot(p.x-q.x,p.y-q.y); zoom0=cv._zoom; window.__pinching=true; } });
+    cv.addEventListener("pointermove",e=>{ if(!pts.has(e.pointerId))return;
+      pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pts.size===2&&pinch0){ const [p,q]=[...pts.values()];
+        cv._zoom=Math.max(0.5,Math.min(3,zoom0*Math.hypot(p.x-q.x,p.y-q.y)/pinch0)); redraw(); } });
+    const endPt=e=>{ pts.delete(e.pointerId); if(pts.size<2) window.__pinching=false; };
+    cv.addEventListener("pointerup",endPt); cv.addEventListener("pointercancel",endPt);
+    redraw();
   },30));
 }
 function showShip3D(d){
