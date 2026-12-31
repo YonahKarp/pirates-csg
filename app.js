@@ -883,7 +883,10 @@ function renderInspector(){
       <p style="font-size:13px;opacity:.75">Click a ship on the ocean (or here) to inspect and act.
       Measuring is always allowed: S = short bar, L = long bar.</p></div>`;
     box.querySelectorAll("[data-pick]").forEach(el=>el.onclick=()=>{
-      G.selectedId=+el.dataset.pick; updateChrome(); draw(); });
+      G.selectedId=+el.dataset.pick;
+      const s=G.ships.find(x=>x.uid===G.selectedId);
+      if (s){ cam.x=s.x; cam.y=s.y; }
+      updateChrome(); draw(); });
     return;
   }
   const d = def(ship), docked = ship.dockedId ? islandById(ship.dockedId) : null;
@@ -1280,7 +1283,7 @@ let muted = localStorage.getItem("pirates-muted")==="1";
 let musicMode = "title", musicTimer=null, musicStep=0, nextStepTime=0;
 const mf = m => 440*Math.pow(2,(m-69)/12);
 function initAudio(){
-  if (AC){ if (AC.state==="suspended") AC.resume(); return; }
+  if (AC){ if (AC.state!=="running") AC.resume().catch(()=>{}); return; }
   try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
   masterGain = AC.createGain(); masterGain.gain.value = muted?0:1;
   masterGain.connect(AC.destination);
@@ -1301,6 +1304,7 @@ function initAudio(){
   loadSfxBuffers();
   startMusic();
   startSea();
+  if (typeof applyVolumes==="function") applyVolumes();
 }
 document.addEventListener("pointerdown", initAudio);
 document.addEventListener("keydown", initAudio);
@@ -1955,7 +1959,20 @@ function unloadTreasure(ship){
   sfx("coin");
   log(`🪙 ${def(ship).name} unloads ${ship.treasure.length} coin(s) worth <b>${total} gold</b> at home. ` +
       `${PLAYER_NAMES[ship.owner]} now has ${G.players[ship.owner].gold} gold.`);
+  const coins=[...ship.treasure];
   ship.treasure = [];
+  goldToast(ship, coins, total);
+}
+function goldToast(ship, coins, total){
+  let el=document.getElementById("gold-toast");
+  if(!el){ el=document.createElement("div"); el.id="gold-toast"; document.body.appendChild(el); }
+  const mine=online?ship.owner===online.myPlayer:ship.owner===0;
+  el.innerHTML=`<div class="gold-coins">${coins.map(v=>
+    `<img src="${(window.ASSET_DATA||{})["coin-"+v+".png"]||""}" alt="">`).join("")}</div>
+    <div class="gold-big">+${total} gold!</div>
+    <div class="gold-sub">${def(ship).name} unloads at ${mine?"your":"the opponent's"} home — ${G.players[ship.owner].gold} / 16</div>`;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2600);
 }
 function repairShip(ship){
   const i = ship.mastsUp.indexOf(false);
@@ -2069,7 +2086,19 @@ function diceRoll(labels,title="🎲 Fire!"){
       sfx("dice");
       setTimeout(()=>{
         dice.forEach((d,i)=>{ d.style.transform=ROT[values[i]]; });
-        setTimeout(()=>{ ov.remove(); resolve(values); },800);
+        setTimeout(()=>{
+          if (title.includes("Fire")){
+            ov.querySelector(".fine").textContent="Firing…";
+            window.__diceOverlay={
+              mark(results){ [...ov.querySelectorAll(".die-wrap")].forEach((w,i)=>{
+                w.classList.add(results[i]?"die-hit":"die-miss");
+                w.querySelector(".die-label").textContent=labels[i]+(results[i]?" 💥 HIT":" miss");
+              }); },
+              close(){ ov.remove(); }
+            };
+            resolve(values);
+          } else { ov.remove(); resolve(values); }
+        },800);
       },650);
     });
   });
@@ -2122,7 +2151,10 @@ async function resolveShoot(ship, target){
     if (hit) hits++; else missed.push(s);
     shotResults.push({s,hit});
   }
+  if (window.__diceOverlay) window.__diceOverlay.mark(shotResults.map(r=>r.hit));
+  await sleep(650);
   for (const {s,hit} of shotResults) await animateShot(ship,target,s,hit);
+  if (window.__diceOverlay){ window.__diceOverlay.close(); window.__diceOverlay=null; }
   // Cannoneer: once per turn, one missed cannon shoots again
   if (missed.length && hasCrew(ship,"cannoneer") && !ship.cannoneerUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
@@ -3035,11 +3067,22 @@ document.addEventListener("pointerdown",e=>{
 /* Settings popover: music + sfx volume */
 let volMusic=parseFloat(localStorage.getItem("pirates-vol-music")??"0.32");
 let volSfx=parseFloat(localStorage.getItem("pirates-vol-sfx")??"0.8");
+const mediaGains=new WeakMap();
+function mediaGain(el){
+  if (!AC||!el) return null;
+  if (!mediaGains.has(el)){
+    try{ const src=AC.createMediaElementSource(el); const g=AC.createGain();
+      src.connect(g); g.connect(AC.destination); mediaGains.set(el,g); }
+    catch(e){ return null; }
+  }
+  return mediaGains.get(el);
+}
 function applyVolumes(){
-  if (musicEl){ musicEl.volume=volMusic;
+  if (AC&&AC.state!=="running") AC.resume().catch(()=>{});
+  if (musicEl){ musicEl.volume=1; const g=mediaGain(musicEl); if(g) g.gain.value=volMusic; else musicEl.volume=volMusic;
     if (volMusic>0 && !document.hidden) musicEl.play().catch(()=>{}); else musicEl.pause(); }
   if (sfxGain) sfxGain.gain.value=volSfx;
-  if (seaEl){ seaEl.volume=volSfx*0.14;
+  if (seaEl){ seaEl.volume=1; const g2=mediaGain(seaEl); if(g2) g2.gain.value=volSfx*0.14; else seaEl.volume=volSfx*0.14;
     if (volSfx>0 && !document.hidden && G) seaEl.play().catch(()=>{}); else seaEl.pause(); }
   if (masterGain) masterGain.gain.value=1;
   muted=false;
@@ -3055,7 +3098,7 @@ function applyVolumes(){
   document.body.appendChild(pop);
   const vm=pop.querySelector("#vol-music"), vs=pop.querySelector("#vol-sfx");
   vm.value=volMusic; vs.value=volSfx;
-  vm.oninput=()=>{ volMusic=+vm.value; localStorage.setItem("pirates-vol-music",volMusic); applyVolumes(); };
+  vm.oninput=()=>{ initAudio(); volMusic=+vm.value; localStorage.setItem("pirates-vol-music",volMusic); applyVolumes(); };
   let sfxTestAt=0;
   vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes();
     const now=Date.now(); if (now-sfxTestAt>350){ sfxTestAt=now; sfx("cannon"); } };
@@ -3426,3 +3469,10 @@ function showToast(text,ms){
     return _hc(p);
   };
 })();
+["pageshow","focus"].forEach(ev=>addEventListener(ev,()=>{
+  if (AC&&AC.state!=="running") AC.resume().catch(()=>{});
+  if (typeof applyVolumes==="function") applyVolumes();
+}));
+document.addEventListener("visibilitychange",()=>{
+  if (!document.hidden&&AC&&AC.state!=="running") AC.resume().catch(()=>{});
+});
