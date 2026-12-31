@@ -884,3 +884,7 @@ body.builder-open .game-menu{display:none!important}
 .tut-imgwrap{position:relative;display:inline-block;line-height:0}
 .tut-hl{position:absolute;border:3px solid #ffd76a;border-radius:8px;box-shadow:0 0 18px rgba(255,200,60,.95),inset 0 0 12px rgba(255,200,60,.5);pointer-events:none}
 .tutorial-img{height:auto;min-height:210px;padding:8px}
+
+.builder-top{display:flex;align-items:center;gap:10px}
+#fleet-name{flex:1}
+#btn-builder-save{flex:none;padding:6px 10px}
