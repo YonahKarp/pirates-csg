@@ -687,3 +687,7 @@ body.builder-open .game-menu{display:none!important}
 .radial{display:none!important}
 .masts .stat-ico{width:30px;height:30px;vertical-align:middle;margin-right:4px}
 .fleet-ship::before{opacity:.45}
+#settings-pop{background:var(--wood-tex);background-size:cover;border:12px solid transparent;border-image:var(--btn-tex) 20% 11% fill;color:#f3e2b3;font-family:Windlass,Georgia,serif}
+#settings-pop h3{margin:0}
+#settings-pop label{display:flex;align-items:center;gap:12px;justify-content:space-between}
+#settings-pop input[type=range]{flex:1;border:none!important;border-image:none!important;background:transparent}

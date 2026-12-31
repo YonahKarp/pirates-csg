@@ -1324,7 +1324,9 @@ function selectSound(d){
   if (size>=5) bell();
 }
 function sfx(name){
-  if (!AC || muted) return;
+  if (!AC) { initAudio(); if(!AC) return; }
+  if (AC.state==="suspended") AC.resume();
+  if (typeof volSfx!=="undefined" && volSfx<=0) return;
   const t=AC.currentTime+0.01;
   switch(name){
     case "select": tone(660,t,0.09,{vol:0.18}); break;
@@ -2713,11 +2715,9 @@ async function animateShot(ship,target,shot,hit){
   sfx("cannon");
   fxAnims.push({kind:"ball",from,to,t0:performance.now(),dur:420});
   draw();
-  await sleep(430);
-  fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:520});
-  sfx(hit?"hit":"miss");
-  draw();
-  await sleep(300);
+  setTimeout(()=>{ fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:520});
+    sfx(hit?"hit":"miss"); draw(); },420);
+  await sleep(210);
 }
 
 /* Persist in-progress game vs computer */
@@ -2799,4 +2799,39 @@ document.addEventListener("click",e=>{
   const end=()=>{ setupDrag=null; };
   canvas.addEventListener("pointerup",end);
   canvas.addEventListener("pointercancel",end);
+})();
+
+/* Settings popover: music + sfx volume */
+let volMusic=parseFloat(localStorage.getItem("pirates-vol-music")??"0.32");
+let volSfx=parseFloat(localStorage.getItem("pirates-vol-sfx")??"0.8");
+function applyVolumes(){
+  if (musicEl){ musicEl.volume=volMusic;
+    if (volMusic>0 && !document.hidden) musicEl.play().catch(()=>{}); else musicEl.pause(); }
+  if (sfxGain) sfxGain.gain.value=volSfx;
+  if (masterGain) masterGain.gain.value=1;
+  muted=false;
+}
+(function(){
+  const pop=document.createElement("div");
+  pop.id="settings-pop";
+  pop.innerHTML=`<h3>⚙️ Settings</h3>
+    <label>Music <input type="range" id="vol-music" min="0" max="1" step="0.01"></label>
+    <label>Sound FX <input type="range" id="vol-sfx" min="0" max="1" step="0.01"></label>
+    <button id="settings-close">Close</button>`;
+  pop.style.cssText="position:fixed;top:64px;right:14px;z-index:80;display:none;flex-direction:column;gap:14px;padding:18px;min-width:260px";
+  document.body.appendChild(pop);
+  const vm=pop.querySelector("#vol-music"), vs=pop.querySelector("#vol-sfx");
+  vm.value=volMusic; vs.value=volSfx;
+  vm.oninput=()=>{ volMusic=+vm.value; localStorage.setItem("pirates-vol-music",volMusic); applyVolumes(); };
+  vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes(); sfx("cannon"); };
+  pop.querySelector("#settings-close").onclick=()=>pop.style.display="none";
+  document.querySelectorAll("#btn-mute,#btn-mute2,#btn-mute3,#btn-mute4").forEach(b=>{
+    b.textContent=b.id==="btn-mute"||b.id==="btn-mute4"?"⚙️":"⚙️ Settings";
+    b.onclick=e=>{ e.stopPropagation(); initAudio();
+      pop.style.display=pop.style.display==="none"?"flex":"none"; };
+  });
+  document.addEventListener("click",e=>{
+    if (pop.style.display!=="none" && !pop.contains(e.target)) pop.style.display="none";
+  });
+  applyVolumes();
 })();
