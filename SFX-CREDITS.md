@@ -24,3 +24,9 @@ required; it is given here with thanks. Build script:
 
 Licence for all of the above: CC0 1.0 Universal —
 https://creativecommons.org/publicdomain/zero/1.0/
+- Ship-select creaks (creak1-3): chopped from "tree wind creaking" by Freesound Community (freesound_community), supplied by Yoni.
+- Turn/game-start bell (turn): supplied by Yoni (turn_bell.mp3), trimmed and boosted.
+- Docking bell (dock): church bell by Freesound Community, supplied by Yoni, layered over the wooden dock thud.
+- Victory sting (win): orchestral win supplied by Yoni, replacing the bell+coins win sound.
+- Defeat sting (lose): orchestral game-over stinger supplied by Yoni.
+- Button clicks (click1-3): wood door knocks by Freesound Community, supplied by Yoni, lowered.

@@ -1415,10 +1415,12 @@ const SFX_CLIPS = {
   sink: [["sink"], 0.95],
   select: [["select"], 0.8],
   confirm: [["confirm"], 0.8],
+  click: [["click1","click2","click3"], 0.7],
   error: [["error"], 0.9],
   undo: [["undo"], 0.8],
-  turn: [["turn"], 0.75],
+  turn: [["turn"], 0.85],
   win: [["win"], 0.95],
+  lose: [["lose"], 0.95],
   ghost: [["select"], 0.7],
 };
 /* Looping sea ambience under everything, tied to the SFX volume. */
@@ -1478,6 +1480,11 @@ function sfxSynth(name){
     case "dice": [0,0.09,0.2,0.34,0.5].forEach(o=>noise(t+o,0.05,{vol:0.35,freq:2600})); break;
   }
 }
+/* Wood-knock button clicks (lowered), on any enabled button. */
+document.addEventListener("click",e=>{
+  const b=e.target.closest && e.target.closest("button");
+  if (b && !b.disabled) sfx("click");
+});
 function sfx(name){
   if (!AC) { initAudio(); if(!AC) return; }
   if (AC.state==="suspended") AC.resume();
@@ -2475,7 +2482,8 @@ function checkWin(){
 }
 function endGame(winner, why){
   G.over=true; G.winner=winner; G.mode=null;
-  sfx("win");
+  const mySeat=(typeof online!=="undefined"&&online)?online.myPlayer:0;
+  sfx(winner===mySeat ? "win" : "lose");
   const winText = winner===0 ? "You win!" : "Computer wins!";
   log(`🏆 ${why} <b>${winText}</b>`);
   hint(`🏆 ${winText} Start a new game to play again.`);
