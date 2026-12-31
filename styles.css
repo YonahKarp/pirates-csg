@@ -888,3 +888,8 @@ body.builder-open .game-menu{display:none!important}
 .builder-top{display:flex;align-items:center;gap:10px}
 #fleet-name{flex:1}
 #btn-builder-save{flex:none;padding:6px 10px}
+
+.tut-pool-card{width:min(420px,86vw);text-align:left;pointer-events:none}
+.tutorial-img:has(.tut-pool-card){background:none;border:none;padding:0}
+
+.title-actions button.no-fleet{opacity:.38;filter:grayscale(.9) brightness(.75);cursor:not-allowed}
