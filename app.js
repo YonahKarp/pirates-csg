@@ -1099,7 +1099,9 @@ function drawNow(){
       textU(c,label, isle.x, isle.y-isle.r-34);
     }
     if (isle.homeOf!==null){
-      const bx=isle.x, by=isle.y-isle.r-52, fs=viewFlip()?-1:1;
+      const fs=viewFlip()?-1:1;
+      const mineHome=((typeof online!=="undefined"&&online)?online.myPlayer:0)===isle.homeOf;
+      const bx=isle.x, by=isle.y+fs*(mineHome?isle.r+52:-(isle.r+52));
       c.fillStyle="rgba(20,12,4,.92)"; c.strokeStyle="#c9a24b"; c.lineWidth=3;
       c.beginPath(); c.roundRect(bx-86, by-34, 172, 68, 34); c.fill(); c.stroke();
       const coinI=loadImg("coin-top.png");
@@ -1109,7 +1111,7 @@ function drawNow(){
       c.font="bold 19px Georgia"; c.fillStyle="#e8d9b0";
       textU(c,"/ 16 gold", bx+fs*52, by+fs*13);
       c.font="bold 21px Georgia"; c.fillStyle="#fff";
-      textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+isle.r+30);
+      textU(c,((typeof online!=="undefined"&&online)?(isle.homeOf===online.myPlayer?"Your":"Opponent's"):poss(isle.homeOf))+" home", isle.x, isle.y+fs*(mineHome?-(isle.r+18):isle.r+34));
     } else if (isle.coins.length){
       const coin = loadImg("coin-top.png");
       isle.coins.forEach((_,i)=>{
@@ -3112,7 +3114,7 @@ function applyVolumes(){
   pop.innerHTML=`<h3>⚙️ Settings</h3>
     <label>Music <input type="range" id="vol-music" min="0" max="1" step="0.01"></label>
     <label>Sound FX <input type="range" id="vol-sfx" min="0" max="1" step="0.01"></label>
-    <button id="settings-close">Close</button>`;
+`;
   pop.style.cssText="position:fixed;top:64px;right:14px;z-index:80;display:none;flex-direction:column;gap:14px;padding:18px;min-width:260px";
   document.body.appendChild(pop);
   const vm=pop.querySelector("#vol-music"), vs=pop.querySelector("#vol-sfx");
@@ -3121,7 +3123,6 @@ function applyVolumes(){
   let sfxTestAt=0;
   vs.oninput=()=>{ volSfx=+vs.value; localStorage.setItem("pirates-vol-sfx",volSfx); initAudio(); applyVolumes();
     const now=Date.now(); if (now-sfxTestAt>350){ sfxTestAt=now; sfx("cannon"); } };
-  pop.querySelector("#settings-close").onclick=()=>pop.style.display="none";
   document.querySelectorAll("#btn-mute,#btn-mute2,#btn-mute3,#btn-mute4").forEach(b=>{
     b.textContent=b.id==="btn-mute"||b.id==="btn-mute4"?"⚙️":"⚙️ Settings";
     b.onclick=e=>{ e.stopPropagation(); initAudio();
@@ -3495,3 +3496,31 @@ function showToast(text,ms){
 document.addEventListener("visibilitychange",()=>{
   if (!document.hidden&&AC&&AC.state!=="running") AC.resume().catch(()=>{});
 });
+(function(){
+  const side=document.getElementById("side"), tab=document.getElementById("side-tab");
+  if(!side||!tab) return;
+  let startY=0,startH=0,moved=false;
+  tab.addEventListener("pointerdown",e=>{
+    startY=e.clientY; startH=side.getBoundingClientRect().height; moved=false;
+    tab.setPointerCapture(e.pointerId);
+  });
+  tab.addEventListener("pointermove",e=>{
+    if(!startY) return;
+    const dy=startY-e.clientY;
+    if(Math.abs(dy)>6) moved=true;
+    if(moved){
+      const h=Math.max(44,Math.min(innerHeight*0.72,startH+dy));
+      side.style.height=h+"px"; side.style.maxHeight=h+"px";
+      if(typeof resize==="function") resize();
+    }
+  });
+  tab.addEventListener("pointerup",()=>{
+    if(!moved){
+      const cur=side.getBoundingClientRect().height;
+      const h=cur>90?44:Math.round(innerHeight*0.44);
+      side.style.height=h+"px"; side.style.maxHeight=h+"px";
+      if(typeof resize==="function") resize();
+    }
+    startY=0;
+  });
+})();
