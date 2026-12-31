@@ -1301,8 +1301,9 @@ function drawShip(c, ship){
     const now = performance.now()/1000;
     for (let i=0;i<12;i++){
       const ph = (now*0.16 + i/12 + (ship.uid%5)*0.13) % 1;
-      const sx = ship.x + Math.sin(ph*5+ship.uid+i)*22 + ph*72;
-      const sy = ship.y - 18 - ph*190;
+      const U=viewFlip()?-1:1;
+      const sx = ship.x + Math.sin(ph*5+ship.uid+i)*22 + U*ph*72;
+      const sy = ship.y - U*(18 + ph*190);
       const r = 24 + ph*82;
       const a = 0.58*(1-ph)*(0.4+0.6*Math.min(1,ph*4));
       const g = c.createRadialGradient(sx,sy,0,sx,sy,r);
@@ -3025,9 +3026,9 @@ function drawFxAnims(c){
   const now=performance.now();
   fxAnims=fxAnims.filter(f=>now-f.t0<f.dur);
   for (const f of fxAnims){
-    const k=(now-f.t0)/f.dur, seed=f.seed||(f.seed=Math.random()*100);
+    const k=(now-f.t0)/f.dur, seed=f.seed||(f.seed=Math.random()*100), U=viewFlip()?-1:1;
     if (f.kind==="ball"){
-      const x=f.from.x+(f.to.x-f.from.x)*k, y=f.from.y+(f.to.y-f.from.y)*k-Math.sin(k*Math.PI)*54;
+      const x=f.from.x+(f.to.x-f.from.x)*k, y=f.from.y+(f.to.y-f.from.y)*k-U*Math.sin(k*Math.PI)*54;
       // muzzle flash + smoke
       if(k<0.45){ const fk=1-k/0.45;
         const g=c.createRadialGradient(f.from.x,f.from.y,2,f.from.x,f.from.y,64*fk+14);
@@ -3036,14 +3037,14 @@ function drawFxAnims(c){
         c.fillStyle=g; c.beginPath(); c.arc(f.from.x,f.from.y,64*fk+14,0,7); c.fill();
         for(let i=0;i<6;i++){ const a=seed+i*1.05;
           c.fillStyle=`rgba(210,205,195,${0.35*fk})`; c.beginPath();
-          c.arc(f.from.x+Math.cos(a)*(18+k*70),f.from.y+Math.sin(a)*(12+k*44)-k*30,10+k*26,0,7); c.fill(); } }
+          c.arc(f.from.x+Math.cos(a)*(18+k*70),f.from.y+Math.sin(a)*(12+k*44)-U*k*30,10+k*26,0,7); c.fill(); } }
       // smoke trail
       for(let i=1;i<=7;i++){ const kk=Math.max(0,k-i*0.035);
-        const tx=f.from.x+(f.to.x-f.from.x)*kk, ty=f.from.y+(f.to.y-f.from.y)*kk-Math.sin(kk*Math.PI)*54;
+        const tx=f.from.x+(f.to.x-f.from.x)*kk, ty=f.from.y+(f.to.y-f.from.y)*kk-U*Math.sin(kk*Math.PI)*54;
         c.fillStyle=`rgba(220,215,205,${0.20*(1-i/8)})`; c.beginPath(); c.arc(tx,ty,5+i*2.4,0,7); c.fill(); }
       c.strokeStyle="rgba(255,255,255,.4)"; c.lineWidth=4;
       c.beginPath(); c.moveTo(f.from.x,f.from.y);
-      c.quadraticCurveTo((f.from.x+f.to.x)/2,(f.from.y+f.to.y)/2-54,x,y); c.stroke();
+      c.quadraticCurveTo((f.from.x+f.to.x)/2,(f.from.y+f.to.y)/2-U*54,x,y); c.stroke();
       const bg=c.createRadialGradient(x-4,y-4,1,x,y,14);
       bg.addColorStop(0,"#6a6a6a"); bg.addColorStop(0.5,"#222"); bg.addColorStop(1,"#000");
       c.fillStyle=bg; c.beginPath(); c.arc(x,y,13,0,7); c.fill();
@@ -3053,17 +3054,17 @@ function drawFxAnims(c){
       c.strokeStyle=`rgba(255,210,130,${0.75*(1-k)})`; c.lineWidth=7*(1-k)+2;
       c.beginPath(); c.ellipse(f.x,f.y,r*1.25,r*0.8,0,0,7); c.stroke();
       // fireball
-      const g=c.createRadialGradient(f.x,f.y-r*0.25,4,f.x,f.y-r*0.25,r);
+      const g=c.createRadialGradient(f.x,f.y-U*r*0.25,4,f.x,f.y-U*r*0.25,r);
       g.addColorStop(0,`rgba(255,246,200,${0.98*(1-k)})`); g.addColorStop(0.35,`rgba(255,170,50,${0.9*(1-k)})`);
       g.addColorStop(0.7,`rgba(230,80,20,${0.65*(1-k)})`); g.addColorStop(1,"rgba(120,30,0,0)");
-      c.fillStyle=g; c.beginPath(); c.arc(f.x,f.y-r*0.25,r,0,7); c.fill();
+      c.fillStyle=g; c.beginPath(); c.arc(f.x,f.y-U*r*0.25,r,0,7); c.fill();
       // smoke crown
       for(let i=0;i<8;i++){ const a=seed+i*0.79, d=r*(0.55+0.3*Math.sin(seed+i));
         c.fillStyle=`rgba(70,58,48,${0.5*(1-k)})`; c.beginPath();
-        c.arc(f.x+Math.cos(a)*d,f.y-r*0.55+Math.sin(a)*d*0.5-k*46,20+k*36,0,7); c.fill(); }
+        c.arc(f.x+Math.cos(a)*d,f.y-U*r*0.55+Math.sin(a)*d*0.5-U*k*46,20+k*36,0,7); c.fill(); }
       // sparks + splinters
       for(let i=0;i<22;i++){ const a=seed*3+i*2.4, d=k*(90+((i*53)%110));
-        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.72-k*k*70+((i*29)%30);
+        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.72-U*k*k*70+((i*29)%30);
         if(i%3===0){ c.strokeStyle=`rgba(150,105,55,${1-k})`; c.lineWidth=5;
           c.beginPath(); c.moveTo(sx,sy); c.lineTo(sx+Math.cos(a+k*7)*26,sy+Math.sin(a+k*7)*26); c.stroke(); }
         else { c.fillStyle=`rgba(255,${190+(i%60)},80,${1-k})`;
@@ -3075,14 +3076,14 @@ function drawFxAnims(c){
         c.beginPath(); c.ellipse(f.x,f.y,14+rk*92,(14+rk*92)*0.46,0,0,7); c.stroke(); }
       // water column
       const colH=Math.sin(Math.min(1,k*1.25)*Math.PI)*118;
-      const g=c.createLinearGradient(f.x,f.y,f.x,f.y-colH);
+      const g=c.createLinearGradient(f.x,f.y,f.x,f.y-U*colH);
       g.addColorStop(0,`rgba(190,230,255,${0.85*(1-k)})`); g.addColorStop(1,"rgba(240,252,255,0)");
       c.fillStyle=g; c.beginPath();
-      c.moveTo(f.x-26,f.y); c.quadraticCurveTo(f.x-9,f.y-colH*0.7,f.x,f.y-colH);
-      c.quadraticCurveTo(f.x+9,f.y-colH*0.7,f.x+26,f.y); c.closePath(); c.fill();
+      c.moveTo(f.x-26,f.y); c.quadraticCurveTo(f.x-9,f.y-U*colH*0.7,f.x,f.y-U*colH);
+      c.quadraticCurveTo(f.x+9,f.y-U*colH*0.7,f.x+26,f.y); c.closePath(); c.fill();
       // droplets
       for(let i=0;i<26;i++){ const a=seed+i*2.42, d=k*(36+((i*47)%96));
-        const dx=f.x+Math.cos(a)*d, dy=f.y+Math.sin(a)*d*0.42-Math.sin(Math.min(1,k*1.3)*Math.PI)*(34+((i*31)%86));
+        const dx=f.x+Math.cos(a)*d, dy=f.y+Math.sin(a)*d*0.42-U*Math.sin(Math.min(1,k*1.3)*Math.PI)*(34+((i*31)%86));
         c.fillStyle=`rgba(228,246,255,${0.95*(1-k)})`;
         c.beginPath(); c.arc(dx,dy,4.4-(i%3),0,7); c.fill(); }
     } else if (f.kind==="sinkfoam"){
@@ -3098,10 +3099,10 @@ function drawFxAnims(c){
       c.beginPath(); c.ellipse(f.x,f.y,20+k*110,(20+k*110)*0.62,0,0,7); c.stroke();
       for(let i=0;i<10;i++){ const a=seed+i*0.63;
         c.fillStyle=`rgba(190,165,125,${0.4*(1-k)})`; c.beginPath();
-        c.arc(f.x+Math.cos(a)*k*84,f.y+Math.sin(a)*k*52-k*34,13+k*26,0,7); c.fill(); }
+        c.arc(f.x+Math.cos(a)*k*84,f.y+Math.sin(a)*k*52-U*k*34,13+k*26,0,7); c.fill(); }
       // wood shards flying + tumbling
       for(let i=0;i<30;i++){ const a=seed*2+i*2.35, d=k*(60+((i*61)%150));
-        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.66-k*(90-((i*37)%70))+k*k*120;
+        const sx=f.x+Math.cos(a)*d, sy=f.y+Math.sin(a)*d*0.66-U*k*(90-((i*37)%70))+U*k*k*120;
         const len=16+((i*43)%34), rot=a+k*(4+(i%5));
         c.strokeStyle=i%4===0?`rgba(90,58,30,${1-k})`:`rgba(165,118,66,${1-k})`;
         c.lineWidth=4+(i%4); c.lineCap="round";
