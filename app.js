@@ -1103,7 +1103,7 @@ function drawNow(){
       c.beginPath(); c.ellipse(over.x,over.y,olen/2+16,owid/2+18,over.heading,0,7); c.stroke();
       c.font="bold 24px Georgia"; c.textAlign="center"; c.fillStyle="#ff8a7d";
       c.fillText("💥 attack "+def(over).name, over.x, over.y-owid/2-34);
-      drawCannonPreview(c,s,{x:s.x,y:s.y,heading:s.heading});
+      (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading}]);
     }
   }
   if (G.mode==="shoot" && s){
@@ -1135,7 +1135,7 @@ function drawNow(){
         c.beginPath(); c.ellipse(plan.x,plan.y,slen/2,swid/2,plan.heading,0,7); c.stroke();
         c.font="bold 26px Georgia"; c.textAlign="center";
         c.fillText(seg, bow.x+dx/2, bow.y+dy/2-14);
-        drawCannonPreview(c,ship,plan);
+        (drawNow.arcQueue=drawNow.arcQueue||[]).push([ship,plan]);
         hideRadial();
       }
     }
@@ -1143,11 +1143,26 @@ function drawNow(){
   // ships (towed first)
   const ordered = [...G.ships].sort((a,b)=>(a.towedById?0:1)-(b.towedById?0:1));
   for (const ship of ordered) if (!ship.sunk) drawShip(c, ship);
-  drawFxAnims(c);
   if (window.Ships3D) Ships3D.drawOcean(canvas, cam, ordered.filter(s=>!s.sunk).map(s=>({
     id:def(s).id, x:s.rx??s.x, y:s.ry??s.y, heading:s.rh??s.heading,
     len:SHIP_DIMS[def(s).masts][0], mastsUp:s.mastsUp,
     alpha:(G.phase==="play"&&s.owner===G.turn&&s.actionUsed&&!s.captainShootPending)?0.45:(s.ghost?0.55:1)})));
+  // FX/arcs on an overlay canvas above the 3D ships
+  if (!drawNow.fxCv){
+    drawNow.fxCv=document.createElement("canvas");
+    drawNow.fxCv.style.cssText="position:absolute;inset:0;pointer-events:none;z-index:5";
+    canvas.parentElement.style.position="relative";
+    canvas.parentElement.appendChild(drawNow.fxCv);
+  }
+  const fx=drawNow.fxCv;
+  if (fx.width!==canvas.width||fx.height!==canvas.height){ fx.width=canvas.width; fx.height=canvas.height; }
+  fx.style.width=canvas.style.width; fx.style.height=canvas.style.height;
+  const fc=fx.getContext("2d");
+  fc.setTransform(DPR,0,0,DPR,0,0); fc.clearRect(0,0,W,H);
+  fc.translate(W/2,H/2); fc.scale(cam.scale,cam.scale); fc.translate(-cam.x,-cam.y);
+  for (const [s,p] of (drawNow.arcQueue||[])) drawCannonPreview(fc,s,p);
+  drawNow.arcQueue=[];
+  drawFxAnims(fc);
 }
 function drawShip(c, ship){
   const d = def(ship), [len, wid] = SHIP_DIMS[d.masts];
@@ -1367,15 +1382,15 @@ function startSea(){
   if (!muted && !document.hidden) seaEl.play().catch(()=>{});
 }
 
-/* Selecting a ship: a little motif by nationality, pitched/sized by masts;
-   sea monsters growl. */
+/* Selecting a ship: a big timber creak, pitched by mast count
+   (small ships creak higher/quicker, big ships deeper/slower). */
 function selectSound(d){
   if (!AC || muted) return;
   if (typeof volSfx!=="undefined" && volSfx<=0) return;
-  if (d.creature){ playSample("select",{rate:0.55,gain:0.9}); return; }
-  const size = Math.min(6, d.masts||3);
-  // wooden tok, deeper for bigger ships
-  const ok = playSample("select",{rate:1.28-size*0.09, gain:0.85});
+  if (d.creature){ playSample("creak1",{rate:0.5,gain:0.9}); return; }
+  const size = Math.min(5, Math.max(1, d.masts||3));
+  const rate = [1.38,1.22,1.06,0.9,0.76][size-1] * jitter(0.03);
+  const ok = playSample(pick(["creak1","creak2","creak3"]),{rate, gain:0.9});
   if (!ok) sfxSynth("select");
 }
 function sfxSynth(name){
@@ -2213,7 +2228,7 @@ async function applyHits(ship, target, hits){
       const chooser = fx(ship).chooseMast ? ship.owner : target.owner;
       idx = isComputer(chooser) ? computerMastChoice(target, standing, fx(ship).chooseMast)
         : await showMastChoice(target, standing, "Mast eliminated",
-        `${poss(chooser)} choice: which mast does ${def(target).name} lose?`);
+        `${poss(chooser)} choice: which mast does ${def(target).name} lose?`, chooser);
     }
     target.mastsUp[idx]=false;
     log(`🪵 ${def(target).name} loses mast ${idx+1} (${def(target).cannons[idx]}). ${mastsUp(target)} mast(s) remain.`);
@@ -2264,7 +2279,7 @@ async function resolveRam(ship, victim){
     const idx = standing.length===1 ? standing[0]
       : isComputer(victim.owner) ? computerMastChoice(victim, standing, false)
       : await showMastChoice(victim, standing, "Ram damage",
-      `Which mast does ${def(victim).name} lose to the ram?`);
+      `Which mast does ${def(victim).name} lose to the ram?`, victim.owner);
     victim.mastsUp[idx]=false;
     log(`🪵 ${def(victim).name} loses mast ${idx+1} to the ram.`);
   } else log(`💢 The ram does no damage.`);
@@ -2592,6 +2607,19 @@ function showTeams(mode){
     const sail=el.querySelector("[data-sail]");
     if (sail) sail.onclick=()=>{
       if (!t.ships.length||teamPoints(t)>40){ alert("Team must be 1 ship minimum and at most 40 points."); return; }
+      if (online){
+        if (online.myPlayer===1){
+          onlineSend({type:"fleet",ships:JSON.parse(JSON.stringify(t.ships))});
+          alert("Fleet sent. Waiting for host to start the game…");
+          return;
+        }
+        if (!online.guestFleet){ alert("Waiting for opponent to join and send their fleet first."); return; }
+        vsComputer=false;
+        fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(online.guestFleet))];
+        fleetNames=[t.name,"Opponent"];
+        $("#teams").classList.add("hidden"); startGame(); onlineBroadcast();
+        return;
+      }
       vsComputer=true;
       fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(AI_FLEETS[aiLevel]))];
       fleetNames=[t.name,"Computer"];
@@ -2930,7 +2958,12 @@ document.addEventListener("pointerdown",e=>{
   document.body.appendChild(btn);
   btn.onclick=()=>{
     if (!G||G.phase!=="setup") return;
-    G.phase="play"; btn.style.display="none";
+    if (online){
+      online.myReady=true; btn.textContent="⏳ Waiting for opponent…";
+      onlineSend({type:"setup-ready"});
+      if (!(online.myReady&&online.oppReady)) return;
+    }
+    G.phase="play"; btn.style.display="none"; btn.textContent="⚓ Ready";
     sfx("turn"); log(`▶️ ${poss(G.turn)} turn.`);
     updateChrome(); draw();
     if (G.turn===1) setTimeout(aiTurn,600);
@@ -2945,14 +2978,15 @@ document.addEventListener("pointerdown",e=>{
   canvas.addEventListener("pointerdown",e=>{
     if (!G||G.phase!=="setup") return;
     const p=toWorld(e.clientX,e.clientY);
+    const me=(typeof online!=="undefined"&&online)?online.myPlayer:0;
     let s=shipAt(p);
-    if (!s) s=G.ships.filter(x=>x.owner===0).sort((x,y)=>dist(p,x)-dist(p,y))[0];
-    if (s&&s.owner===0&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
+    if (!s) s=G.ships.filter(x=>x.owner===me).sort((x,y)=>dist(p,x)-dist(p,y))[0];
+    if (s&&s.owner===me&&dist(p,s)<260){ setupDrag={ship:s,dx:s.x-p.x,dy:s.y-p.y}; if(drag)drag.moved=true; }
   });
   canvas.addEventListener("pointermove",e=>{
     if (!setupDrag) return;
     const p=toWorld(e.clientX,e.clientY), s=setupDrag.ship;
-    const home=islandById(G.players[0].homeId), [len]=SHIP_DIMS[def(s).masts];
+    const home=islandById(G.players[s.owner].homeId), [len]=SHIP_DIMS[def(s).masts];
     let nx=p.x+setupDrag.dx, ny=p.y+setupDrag.dy;
     const d=Math.hypot(nx-home.x,ny-home.y), maxD=home.r+len*0.75;
     if (d>maxD){ nx=home.x+(nx-home.x)/d*maxD; ny=home.y+(ny-home.y)/d*maxD; }
@@ -2964,8 +2998,12 @@ document.addEventListener("pointerdown",e=>{
     s.heading=newHeading;
     s.dockedId=home.id; s.dockedAtTurnStart=home.id;
     draw();
+    if (typeof online!=="undefined"&&online){
+      const now=Date.now();
+      if (!setupDrag.sentAt||now-setupDrag.sentAt>150){ setupDrag.sentAt=now; onlineBroadcast(); }
+    }
   });
-  const end=()=>{ setupDrag=null; };
+  const end=()=>{ if (setupDrag&&typeof online!=="undefined"&&online) onlineBroadcast(); setupDrag=null; };
   canvas.addEventListener("pointerup",end);
   canvas.addEventListener("pointercancel",end);
 })();
@@ -3087,3 +3125,127 @@ function showMastChoice(ship, standing, title, text){
     });
   });
 }
+
+/* Online multiplayer: PeerJS peer-to-peer, host is player 0.
+   Full game state syncs after every change; only the turn player acts. */
+let online=null; // {peer, conn, myPlayer, code, guestFleet}
+function onlineSend(msg){ if (online&&online.conn&&online.conn.open) online.conn.send(msg); }
+function onlineBroadcast(){
+  if (!online||!G) return;
+  onlineSend({type:"state", G, log:$("#log").innerHTML, fleets, fleetNames});
+}
+(function(){
+  const _uc=updateChrome;
+  updateChrome=function(){ _uc();
+    if (online && G && (G.turn===online.myPlayer || G.phase==="setup")) onlineBroadcast();
+  };
+})();
+function onlineApplyState(m){
+  G=m.G; fleets=m.fleets; fleetNames=m.fleetNames;
+  $("#log").innerHTML=m.log||"";
+  $("#title").classList.add("hidden"); $("#teams").classList.add("hidden"); $("#builder").classList.add("hidden");
+  setMusic("game"); updateChrome(); draw();
+}
+function onlineWire(conn){
+  online.conn=conn;
+  conn.on("data",m=>{
+    if (m.type==="state"){ if (!(G&&G.turn===online.myPlayer&&G.phase==="play")||(G&&G.phase==="setup")) onlineApplyState(m); }
+    else if (m.type==="fleet"&&online.myPlayer===0){
+      online.guestFleet=m.ships;
+      log("🌐 Opponent joined with their fleet. Pick your team and Sail to start.");
+      onlineSend({type:"ready"});
+    }
+    else if (m.type==="setup-ready"){
+      online.oppReady=true;
+      log("🌐 Opponent is ready.");
+      if (online.myReady&&G&&G.phase==="setup"){
+        G.phase="play"; const b=$("#btn-ready"); if(b){b.style.display="none";b.textContent="⚓ Ready";}
+        log(`▶️ ${poss(G.turn)} turn.`); updateChrome(); draw(); onlineBroadcast();
+      }
+    }
+    else if (m.type==="ready"&&online.myPlayer===1){
+      log("🌐 Connected. Waiting for host to start…");
+    }
+  });
+  conn.on("close",()=>{ log("🌐 Opponent disconnected."); alert("Opponent disconnected."); });
+}
+async function onlineHost(){
+  const code=Math.random().toString(36).slice(2,7).toUpperCase();
+  online={myPlayer:0,code,guestFleet:null};
+  const peer=new Peer("pirates-csg-"+code);
+  online.peer=peer;
+  peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>log("🌐 Opponent connected — waiting for their fleet…")); });
+  peer.on("error",e=>alert("Online error: "+e.type));
+  return code;
+}
+async function onlineJoin(code){
+  online={myPlayer:1,code};
+  const peer=new Peer();
+  online.peer=peer;
+  peer.on("error",e=>alert("Online error: "+e.type));
+  peer.on("open",()=>{
+    const conn=peer.connect("pirates-csg-"+code,{reliable:true});
+    onlineWire(conn);
+    conn.on("open",()=>{ log("🌐 Connected to host. Pick your team and Sail to send your fleet."); showTeams("play"); });
+  });
+}
+$("#btn-title-online").onclick=async ()=>{
+  $("#modal").classList.add("center-popup");
+  const choice=await showModal("Online Multiplayer",
+    "Create a room and share the code, or join with a friend's code. You each pick a team; host starts the game.",
+    [{label:"Create room",value:"host",primary:true},{label:"Join room",value:"join"},{label:"Cancel",value:null}]);
+  $("#modal").classList.remove("center-popup");
+  if (choice==="host"){
+    const code=await onlineHost();
+    alert("Room code: "+code+"\nShare it with your opponent, then pick your team. The game starts when you Sail after they join.");
+    showTeams("play");
+  } else if (choice==="join"){
+    const code=(prompt("Enter room code:")||"").trim().toUpperCase();
+    if (code) onlineJoin(code);
+  }
+};
+// Guard: only turn player acts online; disable AI
+(function(){
+  const _hc=handleClick;
+  handleClick=function(p){
+    if (online&&G&&G.phase==="play"&&G.turn!==online.myPlayer) return;
+    return _hc(p);
+  };
+  const _et=endTurn;
+  endTurn=function(){
+    if (online&&G&&G.turn!==online.myPlayer) return;
+    _et(); onlineBroadcast();
+  };
+  const _ai=aiTurn;
+  aiTurn=function(){ if (online) return; return _ai(); };
+})();
+
+/* Defender mast choice prompts on the chooser's own screen online */
+let mastReqSeq=0; const mastPending={};
+(function(){
+  const _smc=showMastChoice;
+  showMastChoice=function(ship,standing,title,text,chooser){
+    if (online && chooser!==undefined && chooser!==online.myPlayer){
+      return new Promise(resolve=>{
+        const id=++mastReqSeq; mastPending[id]=resolve;
+        onlineSend({type:"mast-req",id,shipUid:ship.uid,standing,title,text});
+        log("🌐 Waiting for opponent to choose a mast…");
+      });
+    }
+    return _smc(ship,standing,title,text);
+  };
+  const _wire=onlineWire;
+  onlineWire=function(conn){
+    _wire(conn);
+    conn.on("data",async m=>{
+      if (m.type==="mast-req"){
+        const ship=shipById(m.shipUid);
+        const idx=await _smc(ship,m.standing,m.title,m.text);
+        onlineSend({type:"mast-res",id:m.id,idx});
+      } else if (m.type==="mast-res"){
+        const r=mastPending[m.id]; delete mastPending[m.id];
+        if (r) r(m.idx);
+      }
+    });
+  };
+})();
