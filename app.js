@@ -870,8 +870,9 @@ function renderInspector(){
     return;
   }
   if (!ship){
-    const mine = G.ships.filter(s=>s.owner===G.turn && !s.sunk);
-    box.innerHTML = `<div class="card"><h3>${poss(G.turn)} fleet</h3>
+    const fleetOwner=(typeof online!=="undefined"&&online)?online.myPlayer:G.turn;
+    const mine = G.ships.filter(s=>s.owner===fleetOwner && !s.sunk);
+    box.innerHTML = `<div class="card"><h3>${poss(fleetOwner)} fleet</h3>
       ${mine.map(s=>`<div class="crewline" data-pick="${s.uid}" style="cursor:pointer">
         ${s.actionUsed?"✔️":"⏳"} <b>${def(s).name}</b> — ${mastsUp(s)}/${def(s).masts} masts,
         cannons ${cannonLabel(s)}${s.treasure.length?`, 🪙×${s.treasure.length} aboard`:""}
@@ -1038,7 +1039,7 @@ function drawNow(){
   if (!G) return;
   // Which islands would the current move preview dock at?
   const dockingIds = new Set();
-  if (G.mode==="move" && G.moveCtx && mouseWorld){
+  if (G.mode==="move" && G.moveCtx && mouseWorld && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
     if (ship && seg && !ship.ghost){
       const bow = bowPos(ship);
@@ -2908,6 +2909,7 @@ async function animateShot(ship,target,shot,hit){
   const spread=hit?18:64, ang=Math.random()*Math.PI*2;
   const to={x:target.x+Math.cos(ang)*spread*Math.random(),y:target.y+Math.sin(ang)*spread*Math.random()*0.6};
   sfx("cannon");
+  if (typeof online!=="undefined"&&online) onlineSend({type:"fx-shot",from,to,hit});
   fxAnims.push({kind:"ball",from,to,t0:performance.now(),dur:420});
   draw();
   setTimeout(()=>{ fxAnims.push({kind:hit?"boom":"splash",x:to.x,y:to.y,t0:performance.now(),dur:520});
@@ -3146,7 +3148,10 @@ function onlineBroadcast(){
 function onlineApplyState(m){
   online.applying=true;
   $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup");
+  const oldPos={}; if (G) for (const s of G.ships) oldPos[s.uid]={x:s.x,y:s.y,heading:s.heading};
   G=m.G; fleets=m.fleets; fleetNames=m.fleetNames;
+  for (const s of G.ships){ const o=oldPos[s.uid];
+    if (o&&(Math.hypot(s.x-o.x,s.y-o.y)>4)) animateShip(s,o,650); }
   $("#log").innerHTML=m.log||"";
   $("#title").classList.add("hidden"); $("#teams").classList.add("hidden"); $("#builder").classList.add("hidden");
   setMusic("game"); updateChrome(); draw();
@@ -3178,7 +3183,7 @@ function onlineWire(conn){
 }
 async function onlineHost(){
   const code=Math.random().toString(36).slice(2,7).toUpperCase();
-  online={myPlayer:0,code,guestFleet:null};
+  online={myPlayer:0,code,guestFleet:null}; PLAYER_NAMES[0]="You"; PLAYER_NAMES[1]="Opponent";
   const peer=new Peer("pirates-csg-"+code);
   online.peer=peer;
   peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>{ log("🌐 Opponent connected."); waitStatus("Opponent joined — waiting for both fleets…"); }); });
@@ -3186,7 +3191,7 @@ async function onlineHost(){
   return code;
 }
 async function onlineJoin(code){
-  online={myPlayer:1,code};
+  online={myPlayer:1,code}; PLAYER_NAMES[0]="Opponent"; PLAYER_NAMES[1]="You";
   const peer=new Peer();
   online.peer=peer;
   peer.on("error",e=>alert("Online error: "+e.type));
@@ -3249,6 +3254,11 @@ let mastReqSeq=0; const mastPending={};
         const ship=shipById(m.shipUid);
         const idx=await _smc(ship,m.standing,m.title,m.text);
         onlineSend({type:"mast-res",id:m.id,idx});
+      } else if (m.type==="fx-shot"){
+        sfx("cannon");
+        fxAnims.push({kind:"ball",from:m.from,to:m.to,t0:performance.now(),dur:420}); draw();
+        setTimeout(()=>{ fxAnims.push({kind:m.hit?"boom":"splash",x:m.to.x,y:m.to.y,t0:performance.now(),dur:520});
+          sfx(m.hit?"hit":"miss"); draw(); },420);
       } else if (m.type==="mast-res"){
         const r=mastPending[m.id]; delete mastPending[m.id];
         if (r) r(m.idx);
