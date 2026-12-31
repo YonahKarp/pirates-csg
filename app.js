@@ -763,8 +763,11 @@ function updateChrome(){
   if (!G){ banner.textContent = "Build your fleets"; return; }
   if (G.phase==="chooseHome") banner.textContent = "Choosing home islands";
   else if (G.over) banner.textContent = `🏆 ${PLAYER_NAMES[G.winner]} wins!`;
+  else if (typeof online!=="undefined"&&online)
+    banner.textContent = `${G.turn===online.myPlayer?"Your":"Opponent's"} turn · round ${G.turnNum}`;
   else banner.textContent = `${poss(G.turn)} turn · round ${G.turnNum}`;
-  $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode);
+  $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode &&
+    !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer));
   const ub=$("#btn-undo"); if (ub) ub.disabled = !undoStack.length;
   renderInspector();
 }
@@ -1097,7 +1100,7 @@ function drawNow(){
   }
   // shoot range rings
   const s = sel();
-  if (G.mode==="shoot" && s && mouseWorld){
+  if (G.mode==="shoot" && s && mouseWorld && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     const over = shipAt(mouseWorld);
     if (over && over.owner!==G.turn){
       const [olen,owid]=SHIP_DIMS[def(over).masts];
@@ -1108,7 +1111,7 @@ function drawNow(){
       (drawNow.arcQueue=drawNow.arcQueue||[]).push([s,{x:s.x,y:s.y,heading:s.heading}]);
     }
   }
-  if (G.mode==="shoot" && s){
+  if (G.mode==="shoot" && s && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     for (const [r,label] of [[S_LEN,"S"],[L_LEN,"L"]]){
       c.strokeStyle="rgba(255,220,120,.55)"; c.lineWidth=2.5/cam.scale;
       c.setLineDash([10,8]); c.beginPath(); c.arc(s.x,s.y,r+26,0,7); c.stroke(); c.setLineDash([]);
@@ -1118,7 +1121,7 @@ function drawNow(){
   }
   // move preview — uses the exact same sailPlan as the actual move,
   // so the ghost hull is where she will really end up
-  if (G.mode==="move" && G.moveCtx && (moveTarget||mouseWorld)){
+  if (G.mode==="move" && G.moveCtx && (moveTarget||mouseWorld) && !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer)){
     const ship = shipById(G.moveCtx.shipId), seg = G.moveCtx.segments[G.moveCtx.idx];
     if (ship && seg){
       const bow = bowPos(ship);
@@ -3137,7 +3140,9 @@ let online=null; // {peer, conn, myPlayer, code, guestFleet}
 function onlineSend(msg){ if (online&&online.conn&&online.conn.open) online.conn.send(msg); }
 function onlineBroadcast(){
   if (!online||!G) return;
-  onlineSend({type:"state", G, log:$("#log").innerHTML, fleets, fleetNames});
+  const cleanG=JSON.parse(JSON.stringify(G));
+  cleanG.selectedId=null; cleanG.mode=null; cleanG.moveCtx=null;
+  onlineSend({type:"state", G:cleanG, log:$("#log").innerHTML, fleets, fleetNames});
 }
 (function(){
   const _uc=updateChrome;
@@ -3179,7 +3184,11 @@ function onlineWire(conn){
       log("🌐 Connected. Waiting for host to start…");
     }
   });
-  conn.on("close",()=>{ log("🌐 Opponent disconnected."); alert("Opponent disconnected."); });
+  conn.on("close",()=>{ log("🌐 Opponent disconnected.");
+    if (online.myPlayer===1){ log("🌐 Trying to reconnect…");
+      setTimeout(()=>{ if (online&&online.peer&&!online.peer.destroyed){
+        const c=online.peer.connect("pirates-csg-"+online.code,{reliable:true}); onlineWire(c); } },2500);
+    } else alert("Opponent disconnected. They can reload to reconnect."); });
 }
 async function onlineHost(){
   const code=Math.random().toString(36).slice(2,7).toUpperCase();
@@ -3282,3 +3291,44 @@ function showWaiting(title,text,host){
   $("#wait-pick").onclick=()=>{ $("#modal").classList.add("hidden"); $("#modal").classList.remove("center-popup"); showTeams("play"); };
 }
 function waitStatus(t){ const el=$("#wait-status"); if (el) el.textContent=t; }
+
+/* Online reconnect: persist session, reload rejoins same room */
+function saveOnlineSession(){
+  try{ if (online) localStorage.setItem("pirates-online-v1",JSON.stringify(
+    {code:online.code,myPlayer:online.myPlayer,myFleet:online.myFleet,myTeamName:online.myTeamName,
+     guestFleet:online.guestFleet,myReady:online.myReady,oppReady:online.oppReady})); }catch(e){}
+}
+(function(){
+  const _b=onlineBroadcast;
+  onlineBroadcast=function(){ saveOnlineSession(); _b(); };
+  const _w=onlineWire;
+  onlineWire=function(conn){
+    _w(conn);
+    conn.on("open",()=>{
+      saveOnlineSession();
+      if (online.myPlayer===0 && G) setTimeout(()=>onlineBroadcast(),400);
+      if (online.myPlayer===1 && online.myFleet) onlineSend({type:"fleet",ships:online.myFleet});
+    });
+  };
+  try{
+    const s=JSON.parse(localStorage.getItem("pirates-online-v1")||"null");
+    if (s&&s.code&&confirm("Reconnect to online game (room "+s.code+")?")){
+      (async()=>{
+        if (s.myPlayer===0){ await onlineHostWithCode(s.code); }
+        else { await onlineJoin(s.code); }
+        Object.assign(online,{myFleet:s.myFleet,myTeamName:s.myTeamName,guestFleet:s.guestFleet,
+          myReady:s.myReady,oppReady:s.oppReady});
+        if (online.myPlayer===1&&online.myFleet&&online.conn&&online.conn.open)
+          onlineSend({type:"fleet",ships:online.myFleet});
+      })();
+    }
+  }catch(e){}
+})();
+async function onlineHostWithCode(code){
+  online={myPlayer:0,code,guestFleet:null};
+  PLAYER_NAMES[0]="You"; PLAYER_NAMES[1]="Opponent";
+  const peer=new Peer("pirates-csg-"+code);
+  online.peer=peer;
+  peer.on("connection",conn=>{ onlineWire(conn); conn.on("open",()=>log("🌐 Opponent reconnected.")); });
+  peer.on("error",e=>alert("Online error: "+e.type));
+}
