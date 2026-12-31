@@ -2941,6 +2941,11 @@ async function aiAct(ship){
     const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
     const bow=bowPos(ship);
     let aim={x:target.x,y:target.y};
+    const dockedIsle=ship.dockedId?islandById(ship.dockedId):null;
+    if (dockedIsle && target!==dockedIsle && guard===1){
+      const out=Math.atan2(ship.y-dockedIsle.y,ship.x-dockedIsle.x);
+      aim={x:ship.x+Math.cos(out)*SEG_LEN[seg]*1.6,y:ship.y+Math.sin(out)*SEG_LEN[seg]*1.6};
+    } else
     if (aiLevel===1) aim={x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
     else {
       // score candidate headings by where sailPlan actually ends up
