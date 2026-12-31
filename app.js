@@ -692,8 +692,8 @@ function setupShipsAndTreasure(){
                 + idx * (Math.PI*2 / Math.max(3, fleets[p].length));
       const [len] = SHIP_DIMS[d.masts];
       const ship = { uid: uidSeq++, defId: f.defId, owner: p,
-        x: home.x + Math.cos(ang)*(home.r + 4 + len/2),
-        y: home.y + Math.sin(ang)*(home.r + 4 + len/2),
+        x: home.x + Math.cos(ang)*(home.r + len*0.75),
+        y: home.y + Math.sin(ang)*(home.r + len*0.75),
         heading: ang + Math.PI,
         mastsUp: Array(d.masts).fill(true), crew: [...f.crew], treasure: [],
         actionUsed:false, dockedId: home.id, dockedAtTurnStart: home.id,
@@ -1433,7 +1433,7 @@ const SFX_CLIPS = {
   sink: [["sink"], 0.95],
   select: [["select"], 0.8],
   confirm: [["confirm"], 0.8],
-  click: [["click1","click2"], 0.84],
+  click: [["click1","click2"], 1.01],
   error: [["error"], 0.9],
   undo: [["undo"], 0.8],
   turn: [["turn"], 1.5],
@@ -1816,7 +1816,7 @@ function drawCannonPreview(c, ship, plan, onlyFoe){
   const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
   for (const foe of G.ships){
     if (foe.owner===ship.owner || foe.sunk || (onlyFoe&&foe!==onlyFoe)) continue;
-    const shots=cannonShots(ghost,foe).filter(s=>s.inRange&&!s.blocked);
+    const shots=cannonShots(ghost,foe).filter(s=>s.inRange);
     if (!shots.length) continue;
     const [flen,fwid]=SHIP_DIMS[def(foe).masts];
     c.strokeStyle="#ff5a3c"; c.lineWidth=4/cam.scale;
@@ -1824,8 +1824,9 @@ function drawCannonPreview(c, ship, plan, onlyFoe){
     for (const s of shots){
       const from=s.mast>=0?mastPos(ghost,s.mast):{x:ghost.x,y:ghost.y};
       const mx=(from.x+foe.x)/2, my=(from.y+foe.y)/2-(viewFlip()?-1:1)*Math.hypot(foe.x-from.x,foe.y-from.y)*0.28;
-      c.strokeStyle="rgba(255,150,60,.9)"; c.lineWidth=3.5/cam.scale;
-      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke();
+      c.strokeStyle=s.blocked?"rgba(180,180,180,.65)":"rgba(255,150,60,.95)"; c.lineWidth=4/cam.scale;
+      if(s.blocked)c.setLineDash([8,7]);
+      c.beginPath(); c.moveTo(from.x,from.y); c.quadraticCurveTo(mx,my,foe.x,foe.y); c.stroke(); c.setLineDash([]);
       const ang=Math.atan2(foe.y-my,foe.x-mx);
       c.fillStyle="#ff963c"; c.beginPath();
       c.moveTo(foe.x,foe.y);
@@ -2459,7 +2460,7 @@ async function resolveRam(ship, victim){
   if (isComputer(turnShip.owner) ? aiBoards(turnShip) : await showModal("Boarding party?",
       `${PLAYER_NAMES[turnShip.owner]} (${def(turnShip).name}): initiate a boarding party?
        Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`+mastLine,
-      [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
+      [{label:"Pass — opponent may still board",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=turnShip;
   else if (isComputer(otherShip.owner) ? aiBoards(otherShip) : await showModal("Boarding party?",
       `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`+mastLine,
@@ -3270,7 +3271,8 @@ document.addEventListener("pointerdown",e=>{
     let nx=p.x+setupDrag.dx, ny=p.y+setupDrag.dy;
     const d=Math.hypot(nx-home.x,ny-home.y), maxD=home.r+len*0.75;
     if (d>maxD){ nx=home.x+(nx-home.x)/d*maxD; ny=home.y+(ny-home.y)/d*maxD; }
-    if (d<home.r*0.55){ const dd=Math.max(d,1); nx=home.x+(nx-home.x)/dd*home.r*0.55; ny=home.y+(ny-home.y)/dd*home.r*0.55; }
+    const minD=home.r+len/2-10;
+    if (d<minD){ const dd=Math.max(d,1); nx=home.x+(nx-home.x)/dd*minD; ny=home.y+(ny-home.y)/dd*minD; }
     const newHeading=Math.atan2(home.y-ny,home.x-nx);
     const ghost={...s,x:nx,y:ny,heading:newHeading};
     if (G.ships.some(o=>o!==s&&!o.sunk&&shipsTouch(ghost,o))) return;
@@ -3394,7 +3396,9 @@ function showMastChoice(ship, standing, title, text){
     }).join("");
     $("#modal-body").innerHTML=`<p>${text}</p>
       <div class="mast3d-wrap">
-        <canvas id="mast3d-cv" style="width:100%;height:230px;display:block"></canvas>
+        <img src="${(window.ASSET_DATA||{})["model-"+d.id+".webp"]||""}" alt=""
+             style="position:absolute;inset:0;width:100%;height:230px;object-fit:contain;opacity:.95">
+        <canvas id="mast3d-cv" width="360" height="230" style="position:relative;width:100%;height:230px;display:block"></canvas>
         ${zones}
       </div>
       <p class="fine">Hover a mast to highlight it, click to remove it. Bow is to the right.</p>`;
@@ -3402,8 +3406,9 @@ function showMastChoice(ship, standing, title, text){
     $("#modal").classList.remove("hidden");
     const cv=$("#mast3d-cv");
     const draw3d=hl=>{ if(window.Ships3D){ cv._az=-0.6; cv._el=-0.9; cv._zoom=1.15;
-      Ships3D.preview(cv,d.id,ship.mastsUp,hl); } };
-    requestAnimationFrame(()=>draw3d(null));
+      if(Ships3D.preview(cv,d.id,ship.mastsUp,hl)){
+        const img=cv.parentElement.querySelector("img"); if(img)img.style.display="none"; } } };
+    [0,300,800,1600].forEach(t=>setTimeout(()=>draw3d(null),t));
     $("#modal-body").querySelectorAll(".mast-zone").forEach(z=>{
       z.onmouseenter=()=>draw3d(+z.dataset.mast);
       z.onmouseleave=()=>draw3d(null);

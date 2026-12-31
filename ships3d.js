@@ -154,11 +154,12 @@ window.Ships3D={
     m=mul(m,rotX(cv._el));
     m=mul(m,rotZ(cv._az));
     const masts=data.types[id]==='one_mast'?1:parseInt({two_mast:2,three_mast:3,three_large:3,four_mast:4,five_mast:5}[data.types[id]]);
-    if(!drawShipGL(id,mastsUp||Array(masts).fill(true),m,1))
-      setTimeout(()=>this.preview(cv,id,mastsUp,highlight),250);
+    const drawn=drawShipGL(id,mastsUp||Array(masts).fill(true),m,1);
+    if(!drawn) setTimeout(()=>this.preview(cv,id,mastsUp,highlight),250);
     if(highlight!=null){ const only=Array(masts).fill(false); only[highlight]=true;
       const big=mul(m,scale(1.04)); drawShipGL(id,only,big,0.9,true); }
     gl=saveGl; if(gl) useCtx(gl);
+    return drawn;
   }
 };
 })();
