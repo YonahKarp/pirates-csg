@@ -920,3 +920,20 @@ body.builder-open .game-menu{display:none!important}
 #teams-list::-webkit-scrollbar{width:8px}
 #teams-list::-webkit-scrollbar-thumb{background:#8a6d3b;border-radius:4px}
 .teams-actions{flex:none;padding-top:12px}
+
+@media (max-width:900px){
+.team-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.team-head>div{display:flex;flex-direction:row;gap:8px;flex:none}
+.team-head button{width:46px;height:46px;min-width:46px;padding:0;border:none!important;border-image:none!important;background:var(--circle-btn) center/contain no-repeat!important;display:flex;align-items:center;justify-content:center}
+.team-head .fleet-ico{width:22px;height:22px}
+}
+
+@media (max-width:900px){
+#builder-msg{min-height:0;margin:0}
+#builder-msg:empty{display:none}
+.builder-sheet{padding:8px}
+.builder-cols{margin-top:6px;gap:8px}
+.pool-col{padding:6px}
+.fleet-col{max-height:34dvh!important;padding:6px}
+.fleet-col .fleet-ship{flex-basis:280px}
+}
