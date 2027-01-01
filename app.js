@@ -2986,6 +2986,14 @@ function diceRoll(labels,title="🎲 Fire!"){
       <p class="fine">Tap the dice to roll</p></div>`;
     document.body.appendChild(ov);
     let done=false;
+    if (title.includes("firing at")){
+      const sheet=ov.querySelector(".dice-sheet"); sheet.style.position="relative";
+      const x=document.createElement("button"); x.className="rules-x"; x.textContent="✕";
+      x.title="Cancel attack";
+      x.onclick=e=>{ e.stopPropagation(); if(done) return; done=true;
+        ov.remove(); window.__busy=false; resolve(null); };
+      sheet.appendChild(x);
+    }
     if (G && G.turn===1) setTimeout(()=>ov.click(),600);
     ov.addEventListener("click",()=>{
       if (done) return; done=true;
@@ -3052,6 +3060,10 @@ async function resolveShoot(ship, target){
   };
   const diceValues = await diceRoll(firing.map(s=>s.label),
     `<span style="color:${PLAYER_COLORS[ship.owner]}">${def(ship).name}</span> firing at <span style="color:${PLAYER_COLORS[target.owner]}">${def(target).name}</span>!`);
+  if (!diceValues){ // attack cancelled before rolling: restore pre-shot state
+    if (!wasCaptain) ship.actionUsed=false;
+    ship.captainShootPending=wasCaptain;
+    backToMove(); updateChrome(); draw(); return; }
   const shotResults=[];
   let diceIdx=0; const origD6=d6;
   // rollShot uses d6(); feed it the shown dice in order
