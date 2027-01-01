@@ -10,7 +10,9 @@ function load(cb){
   if(data){ cb&&cb(); return; }
   if(loading) return; loading=true;
   const s=document.createElement('script'); s.src='ships3d-data.js?v=20270102z';
-  s.onload=()=>{ data=window.SHIPS3D; cb&&cb(); if(window.draw) draw(); };
+  s.onload=()=>{ const s2=document.createElement('script'); s2.src='ships3d-rv-data.js?v=20270102z';
+    s2.onload=s2.onerror=()=>{ data=window.SHIPS3D; cb&&cb(); if(window.draw) draw(); };
+    document.head.appendChild(s2); };
   document.head.appendChild(s);
 }
 function initGL(cv){
