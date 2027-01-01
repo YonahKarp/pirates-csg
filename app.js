@@ -2943,11 +2943,14 @@ function showTeams(mode){
   lr.innerHTML = ""; aiLevel=3;
   lr.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{aiLevel=+b.dataset.level;showTeams(mode);});
   const list=$("#teams-list"); list.innerHTML="";
+  let selectedFleet=0;
+  const startBtn=$("#btn-start-match");
+  if (startBtn) startBtn.classList.toggle("hidden",mode!=="play"||!teams.length);
   teams.forEach((t,i)=>{
     const el=document.createElement("div"); el.className="team-card";
-    el.innerHTML=`<div class="team-head"><h3>${t.name} <span class="team-pts">${teamPoints(t)} pts</span></h3>
-      <div>${mode==="play"?`<button class="primary" data-sail>Sail ⚔️</button>`:""}
-      <button data-edit>Edit</button>${mode!=="play"?`<button data-delete>Delete</button>`:""}</div></div>
+    el.innerHTML=`<div class="team-head"><h3>${mode==="play"?`<span class="fleet-check"></span>`:""}${t.name} <span class="team-pts">${teamPoints(t)} pts</span></h3>
+      <div>
+      <button data-edit title="Edit"><span class="btn-label">Edit</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><path d="M34 6 l8 8 L18 38 l-10 3 3-10 Z" fill="#d9b45b" stroke="#6b4a12" stroke-width="2.4" stroke-linejoin="round"/><path d="M30 10 l8 8" stroke="#6b4a12" stroke-width="2.4"/><path d="M11 37 l-3 4 4-3 Z" fill="#3a2a16"/></svg></span></button>${mode!=="play"?`<button data-duplicate title="Duplicate"><span class="btn-label">Duplicate</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><rect x="15" y="13" width="24" height="29" rx="3" fill="#e9e2cc" stroke="#d9b45b" stroke-width="3"/><path d="M33 13 V9 a3 3 0 0 0-3-3 H12 a3 3 0 0 0-3 3 v24 a3 3 0 0 0 3 3 h3" fill="none" stroke="#d9b45b" stroke-width="3"/><path d="M20 22 h14 M20 29 h14 M20 36 h9" stroke="#8a7a4a" stroke-width="2.6" stroke-linecap="round"/></svg></span></button><button data-delete title="Delete"><span class="btn-label">Delete</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><path d="M10 14 h28 M19 14 V8 h10 v6" fill="none" stroke="#d9b45b" stroke-width="3.4" stroke-linecap="round"/><path d="M13 14 l2.5 27 a3 3 0 0 0 3 3 h11 a3 3 0 0 0 3-3 L35 14 Z" fill="#3a2a16" stroke="#d9b45b" stroke-width="3" stroke-linejoin="round"/><path d="M20 21 v15 M28 21 v15" stroke="#d9b45b" stroke-width="3" stroke-linecap="round"/></svg></span></button>`:""}</div></div>
       <div class="team-ships">${t.ships.map(f=>{
         const d=shipDef(f.defId);
         const total=d.pts+f.crew.reduce((s,id)=>s+crewDef(id).pts,0);
@@ -2966,8 +2969,13 @@ function showTeams(mode){
           }).join("")||'<span style="opacity:.6">no crew</span>'}</div>
         </div>`;
       }).join("")||'<p>no ships yet</p>'}</div>`;
-    const sail=el.querySelector("[data-sail]");
-    if (sail) sail.onclick=()=>{
+    if (mode==="play"){
+      const mark=()=>{ list.querySelectorAll(".team-card").forEach((c,j)=>{
+        c.classList.toggle("fleet-selected",j===selectedFleet); }); };
+      el.onclick=e=>{ if(e.target.closest("[data-edit]")) return;
+        selectedFleet=i; mark(); };
+      if (i===0) el.classList.add("fleet-selected");
+      if (startBtn) startBtn.onclick=()=>{ const t=teams[selectedFleet]; if(!t) return;
       if (!t.ships.length||teamPoints(t)>40){ showPopup("Team not ready","<p>Team must be 1 ship minimum and at most 40 points.</p>"); return; }
       if (online){
         online.myFleet=JSON.parse(JSON.stringify(t.ships));
@@ -2988,8 +2996,12 @@ function showTeams(mode){
       fleets=[JSON.parse(JSON.stringify(t.ships)),JSON.parse(JSON.stringify(AI_FLEETS[aiLevel]))];
       fleetNames=[t.name,"Computer"];
       $("#teams").classList.add("hidden"); startGame();
-    };
+      };
+    }
     el.querySelector("[data-edit]").onclick=()=>editTeam(i);
+    const dup=el.querySelector("[data-duplicate]");
+    if (dup) dup.onclick=()=>{ const copy=JSON.parse(JSON.stringify(t));
+      copy.name=t.name+" copy"; teams.splice(i+1,0,copy); saveTeams(); showTeams(mode); };
     const del=el.querySelector("[data-delete]");
     if (del) del.onclick=async ()=>{
       $("#modal").classList.add("center-popup");
@@ -3023,11 +3035,6 @@ renderBuilder=function(){
     teams[editTeamIdx]={name:(nameEl&&nameEl.value.trim())||teams[editTeamIdx].name,
       ships:JSON.parse(JSON.stringify(fleets[0]))};
     saveTeams(); }
-};
-$("#bm-duplicate").onclick=()=>{
-  const t=teams[editTeamIdx]; if(!t) return;
-  teams.push({name:t.name+" copy",ships:JSON.parse(JSON.stringify(fleets[0]))});
-  saveTeams(); editTeam(teams.length-1);
 };
 $("#bm-teams").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
 $("#bm-title").onclick=()=>{ $("#builder").classList.add("hidden"); showTitle(); };

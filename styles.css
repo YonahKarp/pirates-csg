@@ -893,3 +893,14 @@ body.builder-open .game-menu{display:none!important}
 .tutorial-img:has(.tut-pool-card){background:none;border:none;padding:0}
 
 .title-actions button.no-fleet{opacity:.38;filter:grayscale(.9) brightness(.75);cursor:not-allowed}
+
+.teams-actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fleet-check{display:inline-block;width:20px;height:20px;border-radius:50%;border:3px solid #c9a24b;margin-right:10px;vertical-align:-3px;box-sizing:border-box}
+.team-card.fleet-selected{outline:3px solid #ffd76a;box-shadow:0 0 22px rgba(255,200,60,.55)}
+.team-card.fleet-selected .fleet-check{background:radial-gradient(circle,#ffd76a 0 55%,transparent 60%)}
+#teams .team-card{cursor:pointer}
+
+.btn-icon{display:none}
+@media (max-width:900px){.team-head .btn-label{display:none}.team-head .btn-icon{display:inline;font-size:20px}}
+
+.fleet-ico{width:26px;height:26px;vertical-align:middle}
