@@ -6,9 +6,15 @@
 <title>Pirates CSG — Web</title>
 <link href="https://fonts.googleapis.com/css2?family=Vollkorn:wght@600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="font.css">
-<link rel="stylesheet" href="styles.css?v=20270102ze">
+<link rel="stylesheet" href="styles.css?v=20270102zf">
 </head>
 <body>
+<div id="loader" style="position:fixed;inset:0;z-index:999;background:#0a141e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
+<div style="font-family:Georgia,serif;font-size:34px;letter-spacing:3px;color:#f3e2b0">PIRATES CSG</div>
+<div style="width:54px;height:54px;border-radius:50%;border:5px solid #3a2a16;border-top-color:#ffd76a;animation:loadspin 0.9s linear infinite"></div>
+<div style="font-family:Georgia,serif;color:#c9a24b;font-size:16px">Loading…</div>
+<style>@keyframes loadspin{to{transform:rotate(360deg)}}</style>
+</div>
 <header id="topbar">
   <details class="game-menu"><summary>☰</summary><div class="top-actions">
     <button id="btn-mute" class="ghost" title="Music & sound on/off">🔊</button>
@@ -59,7 +65,7 @@
 <div class="teams-top"><button id="btn-teams-back" class="ghost">← Title</button><h2 id="teams-title">Your Fleets</h2></div>
 <div id="level-row" class="level-row"></div>
 <div id="teams-list"></div>
-<div class="teams-actions"><button id="btn-new-team" class="primary big">＋ Build New Fleet</button><button id="btn-start-match" class="primary big hidden">Start Match ⚔️</button></div>
+<div class="teams-actions"><button id="btn-new-team" class="primary big">+ New Fleet</button><button id="btn-start-match" class="primary big hidden">Start Match ⚔️</button></div>
 </div></div>
 <!-- Fleet builder -->
 <div id="builder" class="overlay hidden">
@@ -129,6 +135,6 @@
 <script src="icons-data.js?v=20270102zd"></script>
 <script src="ships3d.js?v=20270102zd"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="app.js?v=20270102zd"></script>
+<script src="app.js?v=20270102zf"></script>
 </body>
 </html>

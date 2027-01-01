@@ -937,3 +937,24 @@ body.builder-open .game-menu{display:none!important}
 .fleet-col{max-height:34dvh!important;padding:6px}
 .fleet-col .fleet-ship{flex-basis:280px}
 }
+
+.fleet-col .fleet-ship{overflow:visible!important}
+.fleet-ship [data-rm]{position:absolute;top:-14px;right:-14px;z-index:5}
+.fleet-ship .stat-chips{overflow:hidden;flex-wrap:nowrap}
+.fleet-ship .crewlist{display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow:hidden}
+.crewadd-btn{flex:none}
+@media (max-width:900px){.fleet-col{padding-top:16px}.fleet-ship .stat-chips span{min-width:0}}
+
+.fleet-ship{position:relative}
+
+.card-name h4{line-height:1.35;padding-top:4px;overflow:visible}
+.pool-ship .card-name,.fleet-ship .card-name{overflow:visible}
+
+.info-i,.borrowed-i{text-transform:none!important;font-family:Georgia,serif!important;font-style:italic}
+
+.team-pts{display:inline-block;white-space:nowrap}
+#teams-list{padding:6px 8px}
+
+.rules-x{position:absolute;top:-14px;right:-14px;width:40px;height:40px;border:none!important;border-image:none!important;background:var(--circle-btn) center/contain no-repeat!important;color:#f3e2b0;font-size:17px;cursor:pointer;z-index:5;padding:0}
+
+@media (max-width:900px){.coin{width:58px;height:58px}.coin img{width:58px;height:58px}}

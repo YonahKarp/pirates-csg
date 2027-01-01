@@ -694,6 +694,14 @@ function renderBuilder(){
     const art=el.querySelector(".ship-art");
     if (art){ art.style.cursor="grab"; art.title="Drag in 3D"; art.style.touchAction="none";
       art.addEventListener("pointerdown",e=>{
+        const img=art.querySelector("img,canvas");
+        if(img){ let r=img.getBoundingClientRect();
+          if(img.tagName==="IMG"&&img.naturalWidth){
+            const s=Math.min(r.width/img.naturalWidth,r.height/img.naturalHeight);
+            const w=img.naturalWidth*s,h=img.naturalHeight*s;
+            r={left:r.left+(r.width-w)/2,right:r.left+(r.width+w)/2,
+               top:r.top+(r.height-h)/2,bottom:r.top+(r.height+h)/2}; }
+          if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) return; }
         const x0=e.clientX,y0=e.clientY; let active=false,last={x:x0,y:y0};
         const move=ev=>{
           if(!active && Math.hypot(ev.clientX-x0,ev.clientY-y0)>5){
@@ -734,9 +742,7 @@ function renderBuilder(){
           const img=window.CREW_IMGS&&window.CREW_IMGS[id];
           const eff=crewEffectivePts(f.crew,i);
           return `<span class="crew-square" data-crew="${id}" title="${c.name} · ${eff} pts${eff!==c.pts?" (printed "+c.pts+")":""} — ${c.ability} (click to remove)">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${eff}</b></span>`;
-        }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
-        <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':
-          `<button data-pickcrew class="primary" ${d.cargo-builderCrewCargo(f.crew)<=0?'disabled title="No cargo space left"':''}>+ Crew</button>`}</div>`;
+        }).join("")}${d.creature?"":`<button data-pickcrew class="primary crewadd-btn" ${d.cargo-builderCrewCargo(f.crew)<=0?'disabled title="No cargo space left"':''}>+ Crew</button>`}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
         f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });
@@ -2894,10 +2900,9 @@ async function exploreIsland(ship, isle, free=false){
   }
   const picked = new Set();
   await new Promise(resolve=>{
-    $("#modal-title").textContent = `🧭 ${def(ship).name} explores`;
+    $("#modal-title").textContent = "Your ship explores";
     $("#modal-body").innerHTML =
-      `<p>${PLAYER_NAMES[ship.owner]} looks at the treasure — the computer can't see these values.
-       Click coins to load them; the rest stay face-down.</p>
+      `<p>Select which coins to take with you.</p>
        <p class="cargo-big">Cargo space: <b id="cargo-left">${freeCargo}</b> free</p>
        <div class="coin-pick">${isle.coins.map((v,i)=>
          `<div class="coin" data-i="${i}" title="${v} gold"><img src="${(window.ASSET_DATA||{})["coin-"+v+".png"]||""}" alt="${v} gold"></div>`).join("")}</div>
@@ -3545,7 +3550,10 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   <p><b>Repair</b> restores one mast, at your home island (anywhere with a Shipwright).</p>
   <p style="opacity:.75">v1 notes: crew are open information in hotseat play.
   Terrain, forts, sea creatures, events, equipment and unique treasure come later.</p>`,
-  [{label:"Back to the ocean",value:true,primary:true}]);
+  []);
+  const sheet=$("#modal .sheet"); sheet.style.position="relative";
+  const x=document.createElement("button"); x.className="rules-x"; x.textContent="✕";
+  x.onclick=()=>$("#modal").classList.add("hidden"); sheet.appendChild(x);
 $("#btn-end-turn").onclick = ()=>{ const mySeat=(typeof online!=="undefined"&&online)?online.myPlayer:0; if(!G||G.turn!==mySeat) return; endTurn(); if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,50); };
 $("#btn-undo").onclick = undo;
 $("#btn-mute").onclick = toggleMute;
@@ -4893,3 +4901,15 @@ $("#btn-builder-save").onclick=()=>{ renderBuilder(); saveTeams();
   });
   upd();
 })();
+
+/* Hide startup loader once everything is wired */
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  const l=document.getElementById("loader"); if(l) l.remove();
+}));
+
+/* Burger menus close when any button inside is pressed */
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const d=b.closest("details.game-menu,details.builder-burger");
+  if(d) d.open=false;
+});
