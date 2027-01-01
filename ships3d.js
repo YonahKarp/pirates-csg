@@ -9,7 +9,7 @@ function b64buf(s){ const bin=atob(s), u=new Uint8Array(bin.length);
 function load(cb){
   if(data){ cb&&cb(); return; }
   if(loading) return; loading=true;
-  const s=document.createElement('script'); s.src='ships3d-data.js';
+  const s=document.createElement('script'); s.src='ships3d-data.js?v=20270102z';
   s.onload=()=>{ data=window.SHIPS3D; cb&&cb(); if(window.draw) draw(); };
   document.head.appendChild(s);
 }

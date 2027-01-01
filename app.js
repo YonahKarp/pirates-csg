@@ -31,7 +31,7 @@ const CREATURE_ART = {
   shark:   { hull:"2m-shark-hull.png", masts:["2m-shark-mast1.png","2m-shark-mast2.png"] },
   scorpion:{ hull:"scorpion_hull.png", masts:["scorpionArm1.png","scorpionArm2.png","scorpionArm1.png"] },
 };
-const BORROWED_SKIN={sm002:"Zephyr",sm072:"Santa Teresa",sm019:"Carrion Crow",sm008:"Freedom",sm010:"Freedom",sm016:"Freedom",sm020:"Freedom",sm046:"HMS Bolingbroke",sm074:"El Duque",sm076:"El Duque",sm078:"El Duque",sm084:"El Duque",sm005:"Revenge",sm047:"HMS Dover",sm001:"Harbinger",sm041:"HMS Lord Algernon",sm069:"El Garante"};
+const BORROWED_SKIN={sm002:"Zephyr",sm072:"Santa Teresa",sm019:"Carrion Crow",sm008:"Freedom",sm010:"Freedom",sm016:"Freedom",sm020:"Freedom",sm046:"HMS Bolingbroke",sm074:"El Duque",sm076:"El Duque",sm078:"El Duque",sm084:"El Duque",sm005:"Revenge",sm047:"HMS Dover",sm001:"Harbinger",sm041:"HMS Lord Algernon",sm069:"El Garante",rv068:"United States",rv071:"Louisiana",rv087:"Chesapeake",rv088:"Chesapeake",rv141:"Tiger's Eye",rv142:"Agha's Whip"};
 function shipArt(d){
   if (window.ASSET_DATA && window.ASSET_DATA["model-"+d.id+".webp"])
     return assetSrc("model-"+d.id+".webp");
@@ -109,6 +109,9 @@ const KEYWORD_TIPS = {
   "Musketeer":"This ship gains one 3S cannon that can shoot from any mast.",
   "Oarsman":"If derelict, this ship gains a base move of S. Takes no cargo space.",
   "Shipwright":"This ship may repair at sea or at any island.",
+  "Marine":"This crew has its own shoot action each turn with a 2S gun, independent of the ship's cannons (it may shoot even if the ship is derelict or has already acted).",
+  "Limit":"You may only have one card with the Limit keyword in your fleet.",
+  "Ransom":"If an enemy eliminates this crew (or sinks her ship), that opponent gains 1 gold. She cannot be sacrificed by her own fleet.",
 };
 function kwTip(text){
   if (!text) return "";
@@ -137,7 +140,8 @@ function crewFx(c){
   };
 }
 function crewHas(ship, key){
-  return ship.crew.some(id=>{ const c=crewDef(id); return c && crewFx(c)[key]; });
+  return ship.crew.some((id,i)=>{ const c=crewDef(id);
+    return c && crewActive(ship,i) && crewFx(c)[key]; });
 }
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 const shuffle = a => { for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
@@ -191,7 +195,8 @@ function shipFx(d){
       "Broadsides Attack","Fear","Ghost Ship","Windcatcher","Icebreaker",
       "Submarine","Eternal","Flotilla","Turbine","Catamaran","Hoist",
       "Switchblade","Scorpion","Mercenary","Native Canoe","Secret Hold",
-      "Sea Monster","Titan","Kraken","Sea Dragon","Octopus"])
+      "Sea Monster","Titan","Kraken","Sea Dragon","Octopus",
+      "Marine","Limit","Ransom"])
     if (new RegExp("\\b"+kw+"\\b").test(t)) e.keywords.add(kw);
   if (d.tags.includes("schooner")) e.keywords.add("Schooner");
   if (d.tags.includes("ghost")) e.keywords.add("Ghost Ship");
@@ -215,7 +220,9 @@ function shipFx(d){
   e.reverseCaptain = has(/After this ship resolves a shoot action, she (?:may|can) move as a free action/);
   e.lRangeImmune = has(/L-range cannons (?:cannot|can't) hit this ship/);
   e.closeImmune = has(/cannot be shot at by ships within S of her/);
-  e.rerollAny = has(/Once per turn, you (?:may|can) reroll any die roll you make for this ship/);
+  e.rerollAny = has(/Once per turn, you (?:may|can) reroll any die roll you make for this ship/) ||
+                has(/Once per turn, reroll any die roll made for this ship/);
+  e.rerollAnyDie = has(/\bReroll any die roll\b/); // Madame LaFontaine: any die, once/turn
   e.rerollMiss = has(/Once per turn, one of this ship's cannons can shoot again if it misses/);
   e.chooseMast = has(/you choose which mast is eliminated/) || d.tags.includes("chooseMast");
   e.crewKillOnHit = has(/when this ship hits an enemy ship, (?:also )?eliminate one crew/) || d.tags.includes("crewKillOnHit");
@@ -229,7 +236,9 @@ function shipFx(d){
   e.boardingKillAll = has(/eliminate all (?:of )?(?:the other ship's|the) crew/) || d.tags.includes("boardingKillAll");
   e.boardingTakeAll = has(/wins a boarding party, she (?:may|can) take as much treasure/);
   e.noBoardingBonusVs = has(/The boarded ship may not use any boarding bonuses/);
-  e.sBoard = has(/initiate a boarding party against a ship up to S away/);
+  e.sBoard = has(/initiate a boarding party against a ship up to S away/) ||
+             has(/initiate a boarding party against a ship within S of her, without having to ram/);
+  e.sBoardNoRam = has(/initiate a boarding party against a ship within S of her, without having to ram/);
   e.plusSNoCargo = has(/When this ship carries no cargo, she gets \+S to her base move/);
   e.slowAtLimit = has(/base move becomes S when she (?:is at her cargo limit|reaches her cargo limit)/) || d.tags.includes("slowAtCargoLimit");
   e.filch = has(/randomly take one treasure from any ship she touches/);
@@ -242,8 +251,14 @@ function shipFx(d){
   e.mastLossOn1 = has(/Eliminate one of this ship's masts when she rolls a 1 on any cannon roll/);
   e.crewProtected = has(/crew (?:cannot|can't) be eliminated unless she sinks/);
   e.noShootTreasure = has(/(?:cannot|can't) shoot when she carries treasure/) || d.tags.includes("noShootWithTreasure");
-  e.extraAction = has(/roll a d6\. On a (?:5 or 6|5|6)[^.]*extra action/) ||
-                  has(/On a 5 or 6, this ship (?:may|can) be given an extra action/);
+  { const mm = t.match(/roll a d6\. On a (?:result of )?(5 or 6|6|5)[^.]*extra action/) ||
+               t.match(/On a (5 or 6|6|5), this ship (?:may|can) be given an extra action/);
+    e.extraAction = !!mm;
+    e.extraActionThreshold = mm ? (mm[1]==="5 or 6" ? 5 : +mm[1]) : null; }
+  { const mm = t.match(/beginning of each of your turns, roll a d6\. On a result of (6|5 or 6), any ship in your fleet may be given two actions/);
+    e.admiralAction = !!mm;   // Jean Laffite: fleet-wide, printed threshold (6)
+    e.admiralThreshold = mm ? (mm[1]==="5 or 6" ? 5 : +mm[1]) : null; }
+  e.sacrificeCrewExtraAction = has(/eliminate one of this ship's crew to give her an extra action/);
   e.boardingElimMast = has(/succeeds at a boarding party, it also eliminates (?:a|one) mast/);
   e.pinnedRetaliate = has(/On the turn this ship is pinned, eliminate one crew/);
   e.pinnedRetaliateMast = has(/On the turn this ship is pinned, eliminate one crew and one mast/);
@@ -257,6 +272,7 @@ function shipFx(d){
   e.cannonsSafe = has(/cannons (?:may not|can't|cannot) be eliminated/);
   e.crewAnyNation = has(/crew (?:of any nationality )?(?:may|can) use their abilities on this ship/i);
   e.lookCargo = has(/look at one face-down cargo on any ship/);
+  e.lookAnyTreasure = has(/look at any one face-down treasure on any ship or island/);
   e.subHunter = has(/can shoot at submerged ships|can attack submerged submarines/);
   e.derelictS = has(/If derelict, (?:she|this ship) (?:gains a base move of S|can move S)/);
   if (m=g(/When touching a (\w+) ship, this ship (?:may|can) load as much of that ship's treasure/))
@@ -285,10 +301,40 @@ function shipFx(d){
   e.treasureCannon = has(/eliminate one treasure\. It becomes a 3S cannon/);
   e.swapTreasureCrew = has(/swap a treasure on the wild island for a crew/);
   e.parley = has(/\bParley\b/);
-  e.fortImmune = has(/Forts cannot shoot at this ship/);
+  e.fortImmune = has(/Forts cannot (?:shoot at|hit) this ship/);
+  if (m=g(/gets \+(\d+) to her cannon rolls against forts within S/))
+    e.cannonVsFortWithinS = +m[1];   // forts not in game yet; parsed/stored for later
+  e.allCannonsL = has(/All of this ship's cannons have L range/);
+  e.moveAfterLoad = has(/Once per turn, this ship may move S after loading treasure/) ||
+                    has(/may move S after loading treasure/);
+  // Marine keyword: own 2S gun; printed +1 vs a faction's ships, forts, and crew.
+  e.marine = e.keywords.has("Marine");
+  if (m=g(/gets \+(\d+) to its gun rolls against (\w+) ships, forts, and crew/)){
+    e.marineGunBonus = +m[1];
+    e.marineVs = FACTION_WORDS[m[2]] || m[2];
+    e.marineVsFort = true; e.marineVsCrew = true;
+  }
+  e.limit = e.keywords.has("Limit");
+  e.ransom = e.keywords.has("Ransom");
+  e.chooseFrenchLink = has(/Choose one French crew during setup; this crew is linked to that crew/);
+  e.alwaysFaceUp = has(/Always place this crew face up/);
+  e.faceUpSetup = e.alwaysFaceUp || has(/Place this crew face up during setup/);
+  e.cannotEliminateUnlessSinks = has(/it cannot be eliminated unless its ship sinks/);
+  e.crewCostFree = has(/Crew placed on this ship cost no points, but they always each take up one cargo space/);
+  { const mm = t.match(/When this ship is hit, roll a d6\. On a result of (5 or 6|6), move the crew on this ship with the highest point cost to a wild island/);
+    e.hitMoveCrew = !!mm;
+    e.hitMoveCrewThreshold = mm ? (mm[1]==="5 or 6" ? 5 : +mm[1]) : null; }
+  e.noCargoWhenRevealed = has(/This crew takes up no cargo space when revealed/);
+  if (m=g(/When revealed, put a crew with point cost (\d+) or less from outside of the game onto this ship/))
+    e.revealCrewMaxPts = +m[1];
+  e.faceDownInstead = has(/another face-up crew on this ship is would be eliminated turn it face down instead/);
+  if (m=g(/Reduce the cost of all other crew placed on this ship by (\d+)/))
+    e.otherCrewCostMinus = +m[1];
   if (m=g(/carries no crew, she gets \+(\d+) cargo capacity/)) e.cargoBonusNoCrew=+m[1];
   e.plusSFullMasts = has(/gets \+ ?S to her base move if she has all of her masts/);
-  e.sameActionTwice = has(/roll a d6\. On a 5 or 6, this ship (?:may|can) be given the same action/);
+  { const mm = t.match(/roll a d6\. On a (5 or 6|6|5), this ship (?:may|can) be given the same action/);
+    e.sameActionTwice = !!mm;
+    e.sameActionThreshold = mm ? (mm[1]==="5 or 6" ? 5 : +mm[1]) : null; }
   if (m=g(/has a captain crew, she gets \+(\d+) to her cannon rolls and \+S/i)){
     e.cannonWithCaptain=+m[1]; e.captainMoveS=true; }
   if (m=g(/One of this ship's treasures is worth \+(\d+) gold when she docks at your home island/))
@@ -300,37 +346,135 @@ function shipFx(d){
   _fxCache.set(d.id, e);
   return e;
 }
+
+/* ---------- crew face-up/face-down state ----------
+   Parallel array ship.crewFaceUp aligned with ship.crew (plain JSON, so
+   saves/online state stay serializable). The engine historically treated
+   every crew as revealed, so the default is face up; Amos (revealCrewMaxPts)
+   starts face down, Robinson/Ruth Lee are face up in setup as printed.
+   Face-down crew abilities are inactive until revealed (inspector button). */
+function defaultFaceUp(id){
+  const c=crewDef(id); if (!c) return true;
+  return !crewFx(c).fx.revealCrewMaxPts; // Amos starts face down
+}
+function ensureCrewState(ship){
+  if (!Array.isArray(ship.crew)) ship.crew=[];
+  if (!Array.isArray(ship.crewFaceUp)) ship.crewFaceUp=[];
+  while (ship.crewFaceUp.length<ship.crew.length)
+    ship.crewFaceUp.push(defaultFaceUp(ship.crew[ship.crewFaceUp.length]));
+  ship.crewFaceUp.length=ship.crew.length;
+  if (!Array.isArray(ship.crewFaceDownAt)) ship.crewFaceDownAt=[];
+  while (ship.crewFaceDownAt.length<ship.crew.length) ship.crewFaceDownAt.push(0);
+  ship.crewFaceDownAt.length=ship.crew.length;
+  // Robinson is always face up.
+  ship.crew.forEach((id,i)=>{ const c=crewDef(id);
+    if (c && crewFx(c).fx.alwaysFaceUp) ship.crewFaceUp[i]=true; });
+  return ship;
+}
+function crewActive(ship,i){
+  ensureCrewState(ship);
+  return ship.crewFaceUp[i]!==false;
+}
+function addCrew(ship,id,faceUp){
+  ensureCrewState(ship);
+  ship.crew.push(id);
+  ship.crewFaceUp.push(faceUp===undefined?defaultFaceUp(id):!!faceUp);
+  ship.crewFaceDownAt.push(0);
+}
+const turnStamp = () => G ? G.turnNum*2+G.turn : 0;
+/* Ship ability + every face-up crew's ship-like ability, merged.
+   Booleans OR, boarding/cannonVsFortWithinS/treasureBonus sum. */
+function fxAll(ship){
+  ensureCrewState(ship);
+  const out={...fx(ship)};
+  out.cannonVs={...fx(ship).cannonVs}; out.cannonVsNon={...fx(ship).cannonVsNon};
+  ship.crew.forEach((id,i)=>{
+    if (!crewActive(ship,i)) return;
+    const c=crewDef(id); if (!c) return;
+    const e=crewFx(c).fx;
+    for (const k of Object.keys(e)){
+      if (k==="keywords"||k==="cannonVs"||k==="cannonVsNon"||k==="boarding"||
+          k==="cannonVsFortWithinS"||k==="treasureBonus") continue;
+      if (e[k] && !out[k]) out[k]=e[k];
+    }
+    for (const f in e.cannonVs) out.cannonVs[f]=(out.cannonVs[f]||0)+e.cannonVs[f];
+    for (const f in e.cannonVsNon) out.cannonVsNon[f]=(out.cannonVsNon[f]||0)+e.cannonVsNon[f];
+    out.boarding=(out.boarding||0)+(e.boarding||0);
+    out.cannonVsFortWithinS=(out.cannonVsFortWithinS||0)+(e.cannonVsFortWithinS||0);
+    if (e.treasureBonus) out.treasureBonus=(out.treasureBonus||0)+e.treasureBonus;
+  });
+  return out;
+}
+function hasFx(ship,key){ return !!fxAll(ship)[key]; }
+/* Builder pricing: Robinson -> other crew cost 0; Ruth Lee -> other crew -1
+   (floor 0). Used by fleetPoints/fleetProblem/teamPoints and every display. */
+function crewEffectivePts(crewIds, idx){
+  const c=crewDef(crewIds[idx]); if (!c) return 0;
+  const self=crewFx(c).fx;
+  let pts=c.pts;
+  crewIds.forEach((id,j)=>{
+    if (j===idx) return;
+    const o=crewDef(id); if (!o) return;
+    const e=crewFx(o).fx;
+    if (e.crewCostFree && !self.crewCostFree) pts=0;
+    else if (e.otherCrewCostMinus) pts=Math.max(0,pts-e.otherCrewCostMinus);
+  });
+  return pts;
+}
+function shipCrewPoints(crewIds){
+  return crewIds.reduce((n,id,i)=>n+crewEffectivePts(crewIds,i),0);
+}
+/* Builder cargo: Robinson -> each crew 1; Amos counts 1 until revealed;
+   Madame LaFontaine linked to a French crew on the same ship shares one
+   cargo space with that crew (Link rule). */
+function builderCrewCargo(crewIds){
+  const defs=crewIds.map(id=>crewDef(id)).filter(Boolean);
+  if (defs.some(c=>crewFx(c).fx.crewCostFree)) return crewIds.length;
+  let n=defs.reduce((t,c)=>t+(crewFx(c).fx.noCargoWhenRevealed?1:(c.cargo??1)),0);
+  const madame=defs.find(c=>crewFx(c).fx.chooseFrenchLink);
+  if (madame && defs.some(c=>c!==madame && c.faction==="France")) n=Math.max(0,n-1);
+  return n;
+}
 function cannonBonus(ship, target){
   if (ship.abilityCancelled) return 0;
-  let crewB=0;
-  for (const id of ship.crew){ const c=crewDef(id); if(!c) continue;
-    const ce=crewFx(c).fx, tf=def(target).faction;
-    if (ce.cannonVs[tf]) crewB+=ce.cannonVs[tf];
-    if (ce.cannonAny) crewB+=ce.cannonAny; }
-  const e=fx(ship), tf=def(target).faction;
-  let b=0;
-  if (e.cannonVs[tf]) b+=e.cannonVs[tf];
-  for (const f in e.cannonVsNon) if (tf!==f) b+=e.cannonVsNon[f];
-  if (e.cannonAny) b+=e.cannonAny;
-  if (e.cannonVsDamaged && mastsUp(target)<def(target).masts) b+=e.cannonVsDamaged;
-  if (e.cannonWithCaptain && hasCrew(ship,"captain")) b+=e.cannonWithCaptain;
-  if (e.cannonVsShot && target.shotAtTurn===G.turnNum*2+G.turn) b+=e.cannonVsShot;
+  const tf=def(target).faction;
+  const fromFx=e=>{
+    let b=0;
+    if (e.cannonVs[tf]) b+=e.cannonVs[tf];
+    for (const f in e.cannonVsNon) if (tf!==f) b+=e.cannonVsNon[f];
+    if (e.cannonAny) b+=e.cannonAny;
+    if (e.cannonVsDamaged && mastsUp(target)<def(target).masts) b+=e.cannonVsDamaged;
+    if (e.cannonWithCaptain && hasCrew(ship,"captain")) b+=e.cannonWithCaptain;
+    if (e.cannonVsShot && G && target.shotAtTurn===G.turnNum*2+G.turn) b+=e.cannonVsShot;
+    return b;
+  };
+  let b=fromFx(fx(ship));
+  ensureCrewState(ship);
+  ship.crew.forEach((id,i)=>{ if (!crewActive(ship,i)) return;
+    const c=crewDef(id); if (c) b+=fromFx(crewFx(c).fx); });
+  const e=fx(ship);
   if (e.cannonPerFriendly)
     b+=e.cannonPerFriendly * G.ships.filter(s=>s.owner===ship.owner&&s.uid!==ship.uid&&
       !s.sunk&&dist(s,ship)<=S_LEN).length;
   for (const s of G.ships)
     if (s.owner===ship.owner && s.uid!==ship.uid && !s.sunk &&
         fx(s).auraCannon && dist(s,ship)<=S_LEN) b+=fx(s).auraCannon;
-  b+=crewB;
   const te=fx(target);
   if (te.vulnerableTo && te.vulnerableTo[def(ship).faction])
     b+=te.vulnerableTo[def(ship).faction];
   return b;
 }
+/* Forts do not exist yet; when they do, +1 vs forts within S applies here. */
+function fortCannonBonus(ship, fort){
+  if (!fort || dist(ship,fort)>S_LEN) return 0;
+  return fxAll(ship).cannonVsFortWithinS||0;
+}
 function boardingBonus(ship, foe){
   if (ship.abilityCancelled) return 0;
   let crewB=0;
-  for (const id of ship.crew){ const c=crewDef(id); if(c) crewB+=crewFx(c).fx.boarding; }
+  ensureCrewState(ship);
+  ship.crew.forEach((id,i)=>{ if(!crewActive(ship,i)) return;
+    const c=crewDef(id); if(c) crewB+=crewFx(c).fx.boarding; });
   const e=fx(ship);
   let b=e.boarding;
   if (def(foe).creature && e.boardingVsMonster) b=Math.max(b,e.boardingVsMonster);
@@ -340,9 +484,24 @@ function boardingBonus(ship, foe){
 
 function mastsUp(ship){ return ship.mastsUp.filter(Boolean).length; }
 function isDerelict(ship){ return mastsUp(ship) === 0 && !hasCrew(ship,"oarsman") &&
-  !fx(ship).derelictMove; }
+  !fxAll(ship).derelictMove; }
 function cargoUsed(ship){
-  return ship.crew.reduce((n,id)=>n+crewDef(id).cargo,0) + ship.treasure.length;
+  ensureCrewState(ship);
+  const defs=ship.crew.map(id=>crewDef(id));
+  let crewCargo;
+  if (defs.some(c=>c&&crewFx(c).fx.crewCostFree)) crewCargo=ship.crew.length;
+  else {
+    crewCargo=ship.crew.reduce((n,id,i)=>{
+      const c=crewDef(id); if(!c) return n+1;
+      if (crewFx(c).fx.noCargoWhenRevealed) return n+(crewActive(ship,i)?0:1);
+      return n+(c.cargo??1);
+    },0);
+    // Madame LaFontaine shares one cargo space with her linked French crew.
+    const mi=defs.findIndex(c=>c&&crewFx(c).fx.chooseFrenchLink);
+    if (mi>=0 && ship.madameLink && ship.crew.includes(ship.madameLink.linkedCrewId))
+      crewCargo=Math.max(0,crewCargo-1);
+  }
+  return crewCargo + ship.treasure.length;
 }
 function cargoFree(ship){ return def(ship).cargo - cargoUsed(ship); }
 function bowPos(ship){ const [len]=SHIP_DIMS[def(ship).masts];
@@ -380,26 +539,43 @@ function showModal(title, bodyHTML, buttons){
 /* ---------- fleet builder ---------- */
 function fleetPoints(p){
   return fleets[p].reduce((n,f)=> n + shipDef(f.defId).pts +
-    f.crew.reduce((m,id)=>m+crewDef(id).pts,0), 0);
+    shipCrewPoints(f.crew), 0);
 }
 function fleetProblem(p){
   if (!fleets[p].length) return PLAYER_NAMES[p] + " needs at least one ship.";
   if (fleetPoints(p) > 40) return PLAYER_NAMES[p] + " is over 40 points.";
+  const limitCrew = fleets[p].flatMap(f=>f.crew).filter(id=>{
+    const c=crewDef(id); return c && crewFx(c).fx.limit; });
+  if (limitCrew.length>1)
+    return "Limit: only one card with the Limit keyword may be in a fleet.";
   for (const f of fleets[p]){
     const d = shipDef(f.defId);
-    const crewPts = f.crew.reduce((m,id)=>m+crewDef(id).pts,0);
+    const crewPts = shipCrewPoints(f.crew);
     if (crewPts > d.pts) return `${d.name}: crew (${crewPts} pts) may not cost more than the ship (${d.pts} pts).`;
-    const cargo = f.crew.reduce((m,id)=>m+crewDef(id).cargo,0);
+    const cargo = builderCrewCargo(f.crew);
     if (cargo > d.cargo) return `${d.name}: crew take ${cargo} cargo, ship holds ${d.cargo}.`;
   }
   return null;
 }
+
+// Revolution set feature flag: off by default, toggle in builder filters.
+let revEnabled = (()=>{ try{ return localStorage.getItem("pirates-revolution")==="1"; }catch(e){ return false; } })();
+function isRV(d){ return !!d && (/^rv\d/i.test(d.id||"") || /^crew-rv\d/i.test(d.id||"") || /^RV\d/.test(d.set||"")); }
+function revVisible(d){ return revEnabled || !isRV(d); }
 const poolFilter = { q:"", faction:"", moveMin:0, moveMax:5, type:"", sort:"", mastsMin:1, mastsMax:5, ptsMin:0, ptsMax:25, cargoMin:1, cargoMax:8 };
 function initPoolFilters(){
   const fSel=$("#pool-faction");
   if (!fSel || fSel.options.length>1) return;
-  [...new Set(SHIPS.map(d=>d.faction))].sort().forEach(f=>{
-    const o=document.createElement("option"); o.value=f; o.textContent=f; fSel.appendChild(o); });
+  const fillFactions=()=>{ const cur=fSel.value; fSel.innerHTML='<option value="">All factions</option>';
+    [...new Set(SHIPS.filter(revVisible).map(d=>d.faction))].sort().forEach(f=>{
+      const o=document.createElement("option"); o.value=f; o.textContent=f; fSel.appendChild(o); });
+    fSel.value=[...fSel.options].some(o=>o.value===cur)?cur:""; poolFilter.faction=fSel.value; };
+  fillFactions();
+  const revBox=$("#pool-revolution");
+  if (revBox){ revBox.checked=revEnabled;
+    revBox.addEventListener("change",()=>{ revEnabled=revBox.checked;
+      try{ localStorage.setItem("pirates-revolution", revEnabled?"1":"0"); }catch(e){}
+      fillFactions(); renderBuilder(); }); }
   const _ps=$("#pool-search"); if(_ps) _ps.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase(); renderBuilder(); });
   const s2=$("#pool-search2");
   if (s2) s2.addEventListener("input", e=>{ poolFilter.q=e.target.value.toLowerCase();
@@ -423,7 +599,7 @@ function initPoolFilters(){
 }
 function crewPicker(p, fi){
   const f=fleets[p][fi], d=shipDef(f.defId);
-  const raw=[...ALL_CREW.filter(c=>c.faction===d.faction || c.faction==="Mercenary")];
+  const raw=[...ALL_CREW.filter(c=>revVisible(c) && (c.faction===d.faction || c.faction==="Mercenary"))];
   const byName={};
   for (const c of raw){ const k=c.name.replace(/^Silver /,""); (byName[k]=byName[k]||[]).push(c); }
   const pool=Object.values(byName).map(variants=>{
@@ -453,9 +629,8 @@ function crewPicker(p, fi){
       || "<p>No matches.</p>";
     list.querySelectorAll("[data-add]").forEach(el=>el.onclick=()=>{
       const nc=crewDef(el.dataset.add);
-      const used=f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0);
       if (f.crew.some(id=>crewDef(id)?.name===nc?.name)) return;
-      if (used+(nc?.cargo??1)>d.cargo) return;
+      if (builderCrewCargo([...f.crew, el.dataset.add])>d.cargo) return;
       f.crew.push(el.dataset.add); renderBuilder();
       document.querySelector("#modal").classList.add("hidden");
     });
@@ -469,7 +644,7 @@ let fleetNames=[null,null];
 function renderBuilder(){
   initPoolFilters();
   const pool = $("#pool"); pool.innerHTML = "";
-  let matches = SHIPS.filter(d => !fleets[buildPlayer].some(s=>s.defId===d.id) &&
+  let matches = SHIPS.filter(d => revVisible(d) && !fleets[buildPlayer].some(s=>s.defId===d.id) &&
     (!poolFilter.faction || d.faction===poolFilter.faction) &&
     (d.masts>=poolFilter.mastsMin && d.masts<=poolFilter.mastsMax) &&
     ((()=>{const k=d.move.slice().sort().join("+");
@@ -488,7 +663,7 @@ function renderBuilder(){
   }
   const shown = matches.slice(0, 200);
   const pc=$("#pool-count");
-  if (pc) pc.textContent = `(${matches.length} of ${SHIPS.length}${matches.length>200?", showing 200 — search to narrow":""})`;
+  if (pc) pc.textContent = `(${matches.length} of ${SHIPS.filter(revVisible).length}${matches.length>200?", showing 200 — search to narrow":""})`;
   for (const d of shown){
     const el = document.createElement("div");
     const cantAfford = fleetPoints(buildPlayer)+d.pts>40;
@@ -547,20 +722,21 @@ function renderBuilder(){
       el.style.setProperty("--faction", FACTIONS[d.faction].accent);
       el.style.setProperty("--ship-bg", `url(${shipArt(d)})`);
       el.innerHTML = `<div class="fleet-head">
-          <span class="pts-flag"><span class="pts-box sm ${f.crew.length?"pts-crew":""}" title="${d.name} ${d.pts} pts${f.crew.map(id=>{const c=crewDef(id);return "\n"+c.name+" "+c.pts+" pts";}).join("")}\nTotal ${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)} pts"><b>${d.pts+f.crew.reduce((t,id)=>t+crewDef(id).pts,0)}</b><small>pts</small></span>${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}</span>
+          <span class="pts-flag"><span class="pts-box sm ${f.crew.length?"pts-crew":""}" title="${d.name} ${d.pts} pts${f.crew.map((id,i)=>{const c=crewDef(id);return "\n"+c.name+" "+crewEffectivePts(f.crew,i)+" pts";}).join("")}\nTotal ${d.pts+shipCrewPoints(f.crew)} pts"><b>${d.pts+shipCrewPoints(f.crew)}</b><small>pts</small></span>${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}</span>
           <span class="card-name"><h4>${d.name}</h4></span>
           <button data-rm title="Remove ship">✕</button>
         </div>
-        <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span class="${f.crew.length?"cargo-used":""}" title="${f.crew.length?f.crew.length+" cargo used by crew — "+(d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0))+" free":"Cargo"}">${ico("cargo")} ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)}</span>
+        <div class="stat-chips"><span title="Masts">${ico("mast")} ${d.masts}</span><span class="${f.crew.length?"cargo-used":""}" title="${f.crew.length?builderCrewCargo(f.crew)+" cargo used by crew — "+(d.cargo-builderCrewCargo(f.crew))+" free":"Cargo"}">${ico("cargo")} ${d.cargo-builderCrewCargo(f.crew)}</span>
           <span title="Base move">${ico("move")} ${moveHtml(d.move)}</span>
           <span class="cannon-tip" data-cannons="${d.cannons.join(",")}">${d.cannons.length<=3?ico("cannon")+cannonHtml(d.cannons):d.cannons.length===4?cannonHtml(d.cannons):ico("cannon")}</span><span class="info-i" title="${(d.ability||'No ability.').replace(/"/g,'&quot;')}">i</span></div>
-        <div class="crewlist">${f.crew.map(id=>{
+        <div class="crewlist">${f.crew.map((id,i)=>{
           const c=crewDef(id);
           const img=window.CREW_IMGS&&window.CREW_IMGS[id];
-          return `<span class="crew-square" data-crew="${id}" title="${c.name} · ${c.pts} pts — ${c.ability} (click to remove)">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+          const eff=crewEffectivePts(f.crew,i);
+          return `<span class="crew-square" data-crew="${id}" title="${c.name} · ${eff} pts${eff!==c.pts?" (printed "+c.pts+")":""} — ${c.ability} (click to remove)">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${eff}</b></span>`;
         }).join("") || '<span style="opacity:.6">no crew</span>'}</div>
         <div class="crewadd">${d.creature?'<span style="opacity:.6">sea creature — no crew</span>':
-          `<button data-pickcrew class="primary" ${d.cargo-f.crew.reduce((t,id)=>t+(crewDef(id)?.cargo??1),0)<=0?'disabled title="No cargo space left"':''}>+ Crew</button>`}</div>`;
+          `<button data-pickcrew class="primary" ${d.cargo-builderCrewCargo(f.crew)<=0?'disabled title="No cargo space left"':''}>+ Crew</button>`}</div>`;
       el.querySelector("[data-rm]").onclick = () => { fleets[p].splice(fi,1); renderBuilder(); };
       el.querySelectorAll("[data-crew]").forEach(ch => ch.onclick = () => {
         f.crew = f.crew.filter(id=>id!==ch.dataset.crew); renderBuilder(); });
@@ -641,7 +817,7 @@ function placeIslands(){
   return layout.map((pos,i)=>({ id:"isle"+i,
     x:pos[0]*WORLD.w+(Math.random()*80-40), y:pos[1]*WORLD.h+(Math.random()*80-40),
     r:105+Math.random()*40, img:ISLAND_IMGS[i%ISLAND_IMGS.length],
-    rot:Math.random()*Math.PI*2, homeOf:null, coins:[], exploredBy:[] }));
+    rot:Math.random()*Math.PI*2, homeOf:null, coins:[], exploredBy:[], crew:[] }));
 }
 function startGame(){
   const prob = fleetProblem(0) || fleetProblem(1);
@@ -695,7 +871,16 @@ function setupShipsAndTreasure(){
         x: home.x + Math.cos(ang)*(home.r + len*0.75),
         y: home.y + Math.sin(ang)*(home.r + len*0.75),
         heading: ang + Math.PI,
-        mastsUp: Array(d.masts).fill(true), crew: [...f.crew], treasure: [],
+        mastsUp: Array(d.masts).fill(true), crew: [...f.crew],
+        crewFaceUp: f.crew.map(defaultFaceUp),
+        crewFaceDownAt: f.crew.map(()=>0),
+        extraUsedKeys:{}, marineUsedKeys:{},
+        madameLink: (()=>{ const mi=f.crew.findIndex(id=>crewDef(id)&&crewFx(crewDef(id)).fx.chooseFrenchLink);
+          if (mi<0) return null;
+          const other=f.crew.find(id=>crewDef(id)&&crewDef(id).faction==="France"&&
+            !crewFx(crewDef(id)).fx.chooseFrenchLink);
+          return other?{linkedCrewId:other,linkedShipUid:null}:null; })(),
+        treasure: [],
         actionUsed:false, dockedId: home.id, dockedAtTurnStart: home.id,
         pinnedBy:null, towingId:null, towedById:null, ghost:false,
         cannoneerUsed:false, crewKillUsed:false, ignoreHitUsed:false, sunk:false };
@@ -704,6 +889,7 @@ function setupShipsAndTreasure(){
   });
   G.phase = "setup";
   log(`⚓ Fleets are docked at their home islands. 4 face-down coins on each wild island (30 gold total).`);
+  promptMadameLinks();
   hint("Setup: drag your ships around your home island, then press Ready.");
   updateChrome(); draw();
 }
@@ -735,7 +921,7 @@ const DOCK_REACH = 14;
 function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + DOCK_REACH; }
 function dockingIsland(ship, bow=bowPos(ship)){
   return ship.ghost ? null : G.islands.find(isle=>dist(bow,isle)<=isle.r+DOCK_REACH &&
-    (isle.homeOf!==1-ship.owner || fx(ship).hiRaider));
+    (isle.homeOf!==1-ship.owner || fxAll(ship).hiRaider));
 }
 // Canon turning: the movement bar is placed at the bow and may be angled any
 // way it doesn't pass under the ship — about 160° for a curved hull, never a
@@ -929,9 +1115,316 @@ function cannonPath(ship,target,from,mast,range,extendedRange,targetEdges,target
   return {from,...path,inRange:true,blocked:!!path.reason,needSix:!path.reason};
 }
 
+
+/* ---------- Revolution / named-crew systems ---------- */
+function extraActionSources(ship){
+  ensureCrewState(ship);
+  const used=ship.extraUsedKeys||{};
+  const out=[];
+  const e=fx(ship);
+  if (e.extraAction && !used["ship-ea"] && !ship.extraUsed && !ship.secondActionUsed)
+    out.push({key:"ship-ea",kind:"extra",threshold:e.extraActionThreshold||5,
+      label:`Roll for extra action (${e.extraActionThreshold||5}-6)`});
+  if (e.sameActionTwice && !used["ship-sat"] && !ship.actionUsed)
+    out.push({key:"ship-sat",kind:"same",threshold:e.sameActionThreshold||5,
+      label:`Roll: same action twice (${e.sameActionThreshold||5}-6)`});
+  ship.crew.forEach((id,i)=>{
+    if (!crewActive(ship,i)) return;
+    const c=crewDef(id); if(!c) return;
+    const ce=crewFx(c).fx;
+    if (ce.extraAction && !used["ea-"+id] && !ship.secondActionUsed)
+      out.push({key:"ea-"+id,kind:"extra",threshold:ce.extraActionThreshold||5,
+        label:`${c.name}: roll for extra action (${ce.extraActionThreshold||5}-6)`});
+    if (ce.sameActionTwice && !used["sat-"+id] && !ship.actionUsed)
+      out.push({key:"sat-"+id,kind:"same",threshold:ce.sameActionThreshold||5,
+        label:`${c.name}: roll, same action twice (${ce.sameActionThreshold||5}-6)`});
+    if (ce.admiralAction && !used["admiral-"+id] &&
+        !(G && G.ships.some(x=>x.owner===ship.owner && !x.sunk &&
+          (x.actionUsed || x.secondActionUsed))))
+      out.push({key:"admiral-"+id,kind:"admiral",threshold:ce.admiralThreshold||6,
+        label:`${c.name}: Admiral's Action, roll ${ce.admiralThreshold||6} for two actions`});
+  });
+  return out;
+}
+function grantSecondAction(ship,label,sameAction){
+  if (ship.secondActionUsed){
+    log(`⚠️ ${def(ship).name} has already had two actions this turn (the maximum).`);
+    return false;
+  }
+  if (ship.actionUsed){
+    ship.actionUsed=false; ship.secondActionUsed=true;
+    if (sameAction) ship.sameActionOnly=ship.lastActionType||null;
+  } else {
+    ship.twoActions=true;
+    if (sameAction) ship.satPending=true;
+  }
+  log(`⭐ ${def(ship).name} may be given a second action this turn${label?" ("+label+")":""}.`);
+  return true;
+}
+function checkBankedSecond(ship){
+  if (!ship || ship.sunk) return;
+  if (ship.twoActions && ship.actionUsed && !ship.secondActionUsed &&
+      !ship.captainShootPending && G && ship.owner===G.turn){
+    ship.twoActions=false; ship.actionUsed=false; ship.secondActionUsed=true;
+    if (ship.satPending){ ship.sameActionOnly=ship.lastActionType||null; ship.satPending=false; }
+    log(`⭐ ${def(ship).name}'s second action is now available.`);
+  }
+  if (ship.secondActionUsed && ship.actionUsed) ship.sameActionOnly=null;
+}
+function madameShip(owner){
+  if (!G) return null;
+  return G.ships.find(s=>s.owner===owner && !s.sunk && !s.rerollUsed &&
+    s.crew.some((id,i)=>crewActive(s,i) && crewDef(id) &&
+      crewFx(crewDef(id)).fx.rerollAnyDie)) || null;
+}
+async function maybeMadameReroll(owner,label){
+  const ms=madameShip(owner);
+  if (!ms) return null;
+  const yes=isComputer(owner) ? true : await showModal("Madame LaFontaine",
+    `Reroll ${label}? You must use the second result. (Once per turn.)`,
+    [{label:"Keep it",value:false},{label:"Reroll",value:true,primary:true}]);
+  if (!yes) return null;
+  ms.rerollUsed=true;
+  const r=d6();
+  log(`🎲 Madame LaFontaine rerolls ${label}: ${r}.`);
+  return r;
+}
+async function rollExtraSource(ship,source){
+  ship.extraUsedKeys=ship.extraUsedKeys||{};
+  ship.extraUsedKeys[source.key]=true;
+  if (source.key==="ship-ea") ship.extraUsed=true;
+  let r=d6();
+  if (r<source.threshold){
+    const r2=await maybeMadameReroll(ship.owner,"the extra-action roll");
+    if (r2!==null) r=r2;
+  }
+  if (r<source.threshold){
+    log(`🎲 ${def(ship).name} rolls ${r} (needed ${source.threshold}-6) — no extra action.`);
+    updateChrome(); draw(); return false;
+  }
+  log(`🎲 ${def(ship).name} rolls ${r} — ${source.kind==="admiral"?"Admiral's Action!":"extra action!"}`);
+  if (source.kind==="admiral"){
+    const mine=G.ships.filter(s=>s.owner===ship.owner && !s.sunk && !s.secondActionUsed);
+    let chosen=ship;
+    if (mine.length>1){
+      chosen=isComputer(ship.owner)
+        ? mine.slice().sort((a,b)=>(mastsUp(b)+b.treasure.length*2)-(mastsUp(a)+a.treasure.length*2))[0]
+        : shipById(await showModal("Admiral's Action",
+            "Any ship in your fleet may be given two actions this turn. Choose:",
+            mine.map(s2=>({label:`${def(s2).name} (${mastsUp(s2)} masts${s2.actionUsed?", already acted":""})`,
+              value:s2.uid,primary:s2.uid===ship.uid}))));
+    }
+    grantSecondAction(chosen||ship,"Admiral's Action",false);
+    if (chosen) G.selectedId=chosen.uid;
+  } else {
+    grantSecondAction(ship,source.kind==="same"?"same action twice":null,source.kind==="same");
+  }
+  updateChrome(); draw(); return true;
+}
+function crewProtectedFromElimination(ship,idx){
+  const c=crewDef(ship.crew[idx]); if(!c) return false;
+  if (crewFx(c).fx.cannotEliminateUnlessSinks) return true; // Robinson
+  if (fxAll(ship).crewProtected) return true;
+  return false;
+}
+function eligibleCrewIndices(ship){
+  ensureCrewState(ship);
+  return ship.crew.map((id,i)=>i).filter(i=>!crewProtectedFromElimination(ship,i));
+}
+/* Central crew elimination: Robinson/crew-protect, Doctor (Father Rene
+   Bordeaux / "Hacksaw" Riley) face-down instead, Ransom payout. */
+function eliminateCrewAt(ship,idx,opts={}){
+  ensureCrewState(ship);
+  const c=crewDef(ship.crew[idx]); if(!c) return "none";
+  const e=crewFx(c).fx;
+  if (!opts.sinking && crewProtectedFromElimination(ship,idx)){
+    log(`🛡️ ${c.name} on ${def(ship).name} cannot be eliminated unless her ship sinks.`);
+    return "protected";
+  }
+  if (!opts.sinking && opts.allowDoctor!==false && crewActive(ship,idx)){
+    const docIdx=ship.crew.findIndex((id,j)=>j!==idx && crewActive(ship,j) &&
+      crewDef(id) && crewFx(crewDef(id)).fx.faceDownInstead);
+    if (docIdx>=0){
+      ship.crewFaceUp[idx]=false;
+      ship.crewFaceDownAt[idx]=turnStamp();
+      log(`🩺 ${crewDef(ship.crew[docIdx]).name} saves ${c.name} on ${def(ship).name} — turned face down instead of eliminated.`);
+      return "facedDown";
+    }
+  }
+  ship.crew.splice(idx,1);
+  ship.crewFaceUp.splice(idx,1);
+  ship.crewFaceDownAt.splice(idx,1);
+  if (ship.madameLink && (ship.madameLink.linkedCrewId===c.id || e.chooseFrenchLink))
+    ship.madameLink=null;
+  if (!opts.quiet){ sfx("crewkill");
+    log(`⚔️ ${c.name} on ${def(ship).name} is eliminated.`); }
+  if (e.ransom && opts.byEnemy && G){
+    G.players[1-ship.owner].gold+=1;
+    log(`💰 Ransom! ${PLAYER_NAMES[1-ship.owner]} gains 1 gold for eliminating ${c.name}.`);
+    checkWin();
+  }
+  return "eliminated";
+}
+async function revealCrew(ship,idx){
+  ensureCrewState(ship);
+  const c=crewDef(ship.crew[idx]); if(!c) return;
+  ship.crewFaceUp[idx]=true;
+  log(`👁️ ${c.name} on ${def(ship).name} is revealed (face up).`);
+  const e=crewFx(c).fx;
+  if (e.revealCrewMaxPts && !ship.revealCrewUsed){
+    ship.revealCrewUsed=true;
+    const fleetNames=new Set(G.ships.filter(s=>s.owner===ship.owner)
+      .flatMap(s=>s.crew.map(id=>crewDef(id)?.name)));
+    const seen=new Set();
+    const candidates=ALL_CREW.filter(x=>
+      x.pts<=e.revealCrewMaxPts && revVisible(x) &&
+      (x.faction===def(ship).faction || x.faction==="Mercenary") &&
+      !crewFx(x).fx.limit && !fleetNames.has(x.name) &&
+      (x.cargo??1)<=cargoFree(ship) &&
+      !seen.has(x.name) && seen.add(x.name));
+    if (!candidates.length){
+      log(`👁️ ${c.name} is revealed, but no crew costing ${e.revealCrewMaxPts} or less fits aboard ${def(ship).name}.`);
+    } else {
+      const pref=["Explorer","Helmsman","Oarsman"];
+      const chosenId=isComputer(ship.owner)
+        ? (candidates.slice().sort((a,b)=>{
+            const pa=pref.indexOf(a.name), pb=pref.indexOf(b.name);
+            return ((pa<0?9:pa)-(pb<0?9:pb)) || b.pts-a.pts; })[0].id)
+        : await showModal(`${c.name} revealed`,
+            `Put a crew costing ${e.revealCrewMaxPts} or less from outside the game onto ${def(ship).name}:`,
+            candidates.slice(0,12).map(x=>({label:`${x.name} (${x.pts} pts)`,value:x.id})));
+      if (chosenId){
+        addCrew(ship,chosenId,true);
+        log(`👁️ ${crewDef(chosenId).name} joins ${def(ship).name} from outside the game (${c.name}).`);
+      }
+    }
+  }
+  updateChrome(); draw();
+}
+async function promptMadameLinks(){
+  if (!G) return;
+  for (const ship of G.ships){
+    ensureCrewState(ship);
+    const mi=ship.crew.findIndex(id=>crewDef(id)&&crewFx(crewDef(id)).fx.chooseFrenchLink);
+    if (mi<0 || ship.madameLinkChosen) continue;
+    if (typeof online!=="undefined"&&online && ship.owner!==online.myPlayer)
+      continue; // opponent chooses on their own device
+    const candidates=[];
+    for (const s2 of G.ships.filter(x=>x.owner===ship.owner && !x.sunk))
+      s2.crew.forEach(id=>{ const c=crewDef(id);
+        if (c && c.faction==="France" && !crewFx(c).fx.chooseFrenchLink)
+          candidates.push({shipUid:s2.uid,crewId:id,
+            label:`${c.name} (${c.pts} pts, on ${def(s2).name})`}); });
+    ship.madameLinkChosen=true;
+    if (!candidates.length){
+      ship.madameLink=null;
+      log(`🇫🇷 Madame LaFontaine has no French crew in the fleet to link to.`);
+      continue;
+    }
+    const localHuman=(typeof online!=="undefined"&&online)
+      ? ship.owner===online.myPlayer
+      : (!vsComputer || ship.owner===0);
+    let chosen;
+    if (isComputer(ship.owner) || !localHuman){
+      chosen=candidates.slice().sort((a,b)=>
+        ((b.shipUid===ship.uid)-(a.shipUid===ship.uid)) ||
+        crewDef(b.crewId).pts-crewDef(a.crewId).pts)[0];
+    } else {
+      const v=await showModal("Madame LaFontaine",
+        "Choose one French crew during setup; Madame LaFontaine is linked to that crew. " +
+        "Linked crew on the same ship share one cargo space.",
+        candidates.map((x,i)=>({label:x.label,value:i,primary:x.shipUid===ship.uid})));
+      chosen=candidates[v]||candidates[0];
+    }
+    ship.madameLink={linkedCrewId:chosen.crewId,linkedShipUid:chosen.shipUid};
+    log(`🇫🇷 Madame LaFontaine is linked to ${crewDef(chosen.crewId).name}.`);
+  }
+  if (typeof online!=="undefined"&&online) onlineBroadcast();
+  updateChrome(); draw();
+}
+function marineCrew(ship){
+  ensureCrewState(ship);
+  const used=ship.marineUsedKeys||{};
+  return ship.crew.map((id,i)=>({id,i,c:crewDef(id)}))
+    .filter(x=>x.c && crewActive(ship,x.i) && crewFx(x.c).fx.marine && !used[x.id]);
+}
+async function resolveMarineShoot(ship,marineId,target){
+  const idx=ship.crew.indexOf(marineId);
+  const c=crewDef(marineId); if(!c||idx<0) return false;
+  const e=crewFx(c).fx;
+  const outline=shotShipOutline(target), edges=shotEdges(outline);
+  const atHome=islandById(target.dockedId)?.homeOf===target.owner;
+  const path=cannonPath(ship,target,{x:ship.x,y:ship.y},-1,S_LEN,S_LEN,edges,outline,
+    false,atHome?"Protected at home island":null);
+  const shot={mast:-1,rank:2,range:"S",label:`2S (${c.name}, Marine)`,...path};
+  if (!canFireShot(shot)){
+    hint(`${c.name}'s Marine gun has no clear shot at ${def(target).name}${shot.reason?" — "+shot.reason:""}.`);
+    return false;
+  }
+  ship.marineUsedKeys=ship.marineUsedKeys||{};
+  ship.marineUsedKeys[marineId]=true;
+  G.mode=null; G.marineCtx=null;
+  const bonus=(e.marineVs && def(target).faction===e.marineVs)?(e.marineGunBonus||0):0;
+  const [r0]=await diceRoll([shot.label],
+    `<span style="color:${PLAYER_COLORS[ship.owner]}">${c.name}</span> (Marine) firing at <span style="color:${PLAYER_COLORS[target.owner]}">${def(target).name}</span>!`);
+  let r=r0;
+  let hit=r!==1 && (r+bonus)>2;
+  if (!hit){
+    const r2=await maybeMadameReroll(ship.owner,"the Marine gun roll");
+    if (r2!==null){ r=r2; hit=r!==1 && (r+bonus)>2; }
+  }
+  await animateShot(shot,hit);
+  log(`🎯 ${c.name} (Marine, 2S gun) fires on ${def(target).name}: 🎲${r}${bonus?"+"+bonus+" vs "+def(target).faction:""} ${hit?"💥 HIT":"miss"}.`);
+  if (hit) await applyHits(ship,target,1,{marine:true});
+  updateChrome(); draw();
+  return true;
+}
+async function lookAtTreasure(ship){
+  ship.lookUsed=true;
+  const targets=[
+    ...G.ships.filter(s=>!s.sunk&&s.treasure.length)
+      .map(s=>({kind:"ship",uid:s.uid,label:`${def(s).name} (${s.treasure.length} coin(s) aboard)`,coins:s.treasure})),
+    ...G.islands.filter(i=>i.coins.length)
+      .map(i=>({kind:"island",uid:i.id,label:`${i.homeOf===null?"Wild island":PLAYER_NAMES[i.homeOf]+" home island"} (${i.coins.length} coin(s))`,coins:i.coins})),
+  ];
+  if (!targets.length){ log(`👁️ Devereaux looks, but there is no face-down treasure anywhere.`); return; }
+  if (isComputer(ship.owner)){
+    log(`👁️ Devereaux on ${def(ship).name} looks at a face-down treasure.`);
+    updateChrome(); draw(); return;
+  }
+  const ti=await showModal("Devereaux",
+    "Look at any one face-down treasure on any ship or island. Choose where:",
+    targets.map((t,i)=>({label:t.label,value:i})));
+  const t=targets[ti]; if(!t) return;
+  const ci=t.coins.length===1?0:await showModal("Devereaux",
+    "Which face-down coin?",
+    t.coins.map((v,i)=>({label:`Coin ${i+1}`,value:i})));
+  log(`👁️ Devereaux on ${def(ship).name} looks at a face-down treasure.`);
+  await showModal("Devereaux",`That treasure coin is worth <b>${t.coins[ci]} gold</b>.`,
+    [{label:"OK",value:true,primary:true}]);
+  updateChrome(); draw();
+}
+async function maybeMoveAfterLoad(ship){
+  if (!G || G.over || ship.sunk) return;
+  if (!fxAll(ship).moveAfterLoad || ship.moveAfterLoadUsed) return;
+  const yes=isComputer(ship.owner) ? ship.treasure.length>0
+    : await showModal("Move after loading",
+        `${def(ship).name} may move S after loading treasure (once per turn). Sail S now?`,
+        [{label:"Stay",value:false},{label:"Move S",value:true,primary:true}]);
+  if (!yes) return;
+  ship.moveAfterLoadUsed=true;
+  log(`⛵ ${def(ship).name} moves S after loading treasure.`);
+  startMove(ship,["S"],{freeMove:true});
+}
+function boardingInRange(a,b){
+  const [a1,a2]=hullSeg(a), [b1,b2]=hullSeg(b);
+  return segSegDist(a1,a2,b1,b2)<=S_LEN;
+}
+
 /* ---------- chrome / inspector ---------- */
 function updateChrome(){
   const banner = $("#turn-banner"), scores = $("#scores");
+  if (G) G.ships.forEach(checkBankedSecond);
   if (!G){ banner.textContent = "Build your fleets"; return; }
   if (G.phase==="chooseHome") banner.textContent = "Choosing home islands";
   else if (G.over) banner.textContent = `🏆 ${PLAYER_NAMES[G.winner]} wins!`;
@@ -945,19 +1438,22 @@ function updateChrome(){
 }
 function canMoveShip(ship){
   return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
-    !ship.actionUsed && !isDerelict(ship) && !(ship.pinnedBy && isPinned(ship));
+    !ship.actionUsed && !isDerelict(ship) && !(ship.pinnedBy && isPinned(ship)) &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="move");
 }
 function canShootShip(ship){
   return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
     (!ship.actionUsed || ship.captainShootPending) && mastsUp(ship)>0 &&
-    !(fx(ship).noShootTreasure && ship.treasure.length);
+    !(fxAll(ship).noShootTreasure && ship.treasure.length) &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="shoot");
 }
 function canExploreShip(ship){
   if (def(ship).creature) return false; // sea creatures can't explore/load
   const docked = ship.dockedId ? islandById(ship.dockedId) : null;
   return G && G.phase==="play" && !G.over && ship.owner===G.turn && !ship.sunk &&
     !ship.actionUsed && docked && docked.homeOf===null &&
-    ship.dockedAtTurnStart===docked.id;
+    ship.dockedAtTurnStart===docked.id &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="explore");
 }
 /* ---------- undo ---------- */
 let undoStack = [];
@@ -993,6 +1489,9 @@ function actionButtons(ship){
       <div class="actions">
       ${fx(ship).rotateStern && !ctx.schoonerUsed && ctx.idx>0 ?
         `<button id="act-schooner">Rotate on stern (Schooner)</button>`:""}
+      ${fxAll(ship).sBoard && ctx.moved &&
+        G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&boardingInRange(ship,o)) ?
+        `<button id="act-sboard-move">⚔️ Board within S (Wesley, no ram)</button>`:""}
       ${ctx.moved?`<button id="act-undo-move">Undo move</button>
       <button id="act-done-move" class="primary">Done moving</button>`
       :`<button id="act-cancel-move" class="primary">Cancel move</button>`}</div>`;
@@ -1001,13 +1500,27 @@ function actionButtons(ship){
   const derelict = isDerelict(ship);
   const docked = ship.dockedId ? islandById(ship.dockedId) : null;
   const pinned = ship.pinnedBy && isPinned(ship);
-  const canMove = !ship.actionUsed && !derelict && !pinned;
+  const all=fxAll(ship);
+  const canMove = !ship.actionUsed && !derelict && !pinned &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="move");
   const canShoot = (!ship.actionUsed || ship.captainShootPending) && mastsUp(ship)>0 &&
-    !(fx(ship).noShootTreasure && ship.treasure.length);
+    !(all.noShootTreasure && ship.treasure.length) &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="shoot");
   const canExplore = !ship.actionUsed && docked && docked.homeOf===null &&
-    ship.dockedAtTurnStart===docked.id;
+    ship.dockedAtTurnStart===docked.id &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="explore");
   const canRepair = !ship.actionUsed && mastsUp(ship)<def(ship).masts &&
-    (hasCrew(ship,"shipwright") || fx(ship).repairAnywhere || (docked && docked.homeOf===ship.owner));
+    (hasCrew(ship,"shipwright") || all.repairAnywhere || (docked && docked.homeOf===ship.owner)) &&
+    (!ship.sameActionOnly || ship.sameActionOnly==="repair");
+  ensureCrewState(ship);
+  const sacIdx=ship.crew.findIndex((id,i)=>crewActive(ship,i)&&crewDef(id)&&
+    crewFx(crewDef(id)).fx.sacrificeCrewExtraAction);
+  const sacTargets=sacIdx<0?[]:ship.crew.map((id,i)=>i).filter(i=>
+    i!==sacIdx && !crewProtectedFromElimination(ship,i) &&
+    !(crewDef(ship.crew[i])&&crewFx(crewDef(ship.crew[i])).fx.ransom));
+  const faceDown=ship.crew.map((id,i)=>({id,i,c:crewDef(id)}))
+    .filter(x=>x.c && !crewActive(ship,x.i) &&
+      (crewFx(x.c).fx.revealCrewMaxPts || (ship.crewFaceDownAt[x.i]||0)<turnStamp()));
   return `<div class="actions">
     <button id="act-move" ${canMove?"":"disabled"}>${ico("move")} Move (${moveHtml(moveSegments(ship))})</button>
     <button id="act-shoot" ${canShoot?"":"disabled"}>${ico("cannon")} Shoot${ship.captainShootPending?" (Captain)":""}</button>
@@ -1015,20 +1528,28 @@ function actionButtons(ship){
     <button id="act-repair" ${canRepair?"":"disabled"}>🔨 Repair mast</button>
     ${fx(ship).keywords.has("Ghost Ship") && !ship.actionUsed ?
       `<button id="act-ghost">${ship.ghost?"👻 Ghostly (on)":"👻 Become ghostly"}</button>`:""}
-    ${fx(ship).filch && !ship.filchUsed && cargoFree(ship)>0 &&
+    ${all.filch && !ship.filchUsed && cargoFree(ship)>0 &&
       G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o)) ?
       `<button id="act-filch">🪙 Filch treasure</button>`:""}
-    ${fx(ship).sBoard && !ship.actionUsed &&
-      G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN) ?
-      `<button id="act-sboard">⚔️ Board (S away)</button>`:""}
-    ${fx(ship).extraAction && ship.actionUsed && !ship.extraUsed ?
-      `<button id="act-extra">🎲 Roll for extra action</button>`:""}
-    ${fx(ship).canceler && !ship.cancelUsed &&
+    ${all.sBoard && !ship.actionUsed &&
+      G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&boardingInRange(ship,o)) ?
+      `<button id="act-sboard">⚔️ Board within S (Wesley, as her move action)</button>`:""}
+    ${extraActionSources(ship).map(src=>
+      `<button data-extra-src="${src.key}">🎲 ${src.label}</button>`).join("")}
+    ${sacIdx>=0 && !ship.sacUsed && sacTargets.length && !ship.secondActionUsed ?
+      `<button id="act-sac">⚔️ ${crewDef(ship.crew[sacIdx]).name}: eliminate a crew for an extra action</button>`:""}
+    ${marineCrew(ship).map(m=>
+      `<button data-marine="${m.id}">🎯 ${m.c.name}: Marine shoot (2S gun)</button>`).join("")}
+    ${all.lookAnyTreasure && !ship.lookUsed ?
+      `<button id="act-look">👁️ Devereaux: look at a face-down treasure</button>`:""}
+    ${faceDown.map(x=>
+      `<button data-reveal="${x.i}">👁️ Reveal ${x.c.name}</button>`).join("")}
+    ${all.canceler && !ship.cancelUsed &&
       G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN) ?
       `<button id="act-cancel">🚫 Cancel enemy ability</button>`:""}
-    ${(fx(ship).loadFromFaction || fx(ship).takeAllTouching) && !ship.filchUsed && cargoFree(ship)>0 &&
+    ${(all.loadFromFaction || all.takeAllTouching) && !ship.filchUsed && cargoFree(ship)>0 &&
       G.ships.some(o=>o.uid!==ship.uid&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o)&&
-        (!fx(ship).loadFromFaction || def(o).faction===fx(ship).loadFromFaction)) ?
+        (!all.loadFromFaction || def(o).faction===all.loadFromFaction)) ?
       `<button id="act-loadfrom">🪙 Load their treasure</button>`:""}
     </div>
     ${ship.captainShootPending?'<p style="font-size:13px">🧭 Captain aboard: she may still shoot after her move.</p>':
@@ -1075,10 +1596,12 @@ function renderInspector(){
     <div class="masts">${ico("cannon")}${d.cannons.map((c,i)=>
       `<span class="mast-die ${ship.mastsUp[i]?"":"lost"}" data-mast="${i}" data-ship="${ship.uid}" title="Mast ${i+1}: ${c}${ship.mastsUp[i]?"":" (lost)"}">${dieHtml(c)}</span>`).join("")}</div>
     ${d.ability?`<div class="ability">${kwTip(d.ability)}</div>`:""}
-    ${ship.crew.length?`<div>${ship.crew.map(id=>{const c=crewDef(id);
-      return `<div class="crewline"><img src="${crewImg(d.faction,id)}" alt=""
+    ${ship.crew.length?`<div>${ship.crew.map((id,i)=>{const c=crewDef(id);
+      ensureCrewState(ship);
+      const up=crewActive(ship,i);
+      return `<div class="crewline" style="${up?"":"opacity:.55"}"><img src="${crewImg(d.faction,id)}" alt=""
         style="width:34px;vertical-align:middle;border-radius:4px">
-        <b>${c.name}</b> (${c.pts} pts) <span class="info-i" title="${c.name} — ${c.ability.replace(/"/g,"&quot;")}">i</span></div>`;}).join("")}</div>`:
+        <b>${c.name}</b> (${crewEffectivePts(ship.crew,i)} pts)${up?"":" — face down"} <span class="info-i" title="${c.name} — ${c.ability.replace(/"/g,"&quot;")}">i</span></div>`;}).join("")}</div>`:
       '<div class="crewline" style="opacity:.65">No crew aboard.</div>'}
     ${docked?`<div class="cargoline">⚓ Docked at ${docked.homeOf===null?"a wild island":
       docked.homeOf===ship.owner?"her home island":"an enemy home island"}.</div>`:""}
@@ -1090,7 +1613,7 @@ function renderInspector(){
   on("#act-shoot", ()=>startShoot(ship));
   on("#act-explore", ()=>exploreIsland(ship, docked));
   on("#act-repair", ()=>repairShip(ship));
-  on("#act-filch", ()=>{
+  on("#act-filch", async ()=>{
     const foe=G.ships.find(o=>o.owner!==ship.owner&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o));
     if(!foe) return;
     ship.filchUsed=true;
@@ -1098,21 +1621,70 @@ function renderInspector(){
     ship.treasure.push(coin); sfx("coin");
     log(`🪙 ${def(ship).name} filches a treasure coin from ${def(foe).name}!`);
     updateChrome(); draw();
+    await maybeMoveAfterLoad(ship);
   });
   on("#act-sboard", async ()=>{
-    const foe=G.ships.find(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN);
+    const foes=G.ships.filter(o=>o.owner!==ship.owner&&!o.sunk&&boardingInRange(ship,o));
+    if(!foes.length) return;
+    const foe=foes.length===1?foes[0]:shipById(await showModal("Board within S",
+      `${def(ship).name} boards without ramming (Wesley). Choose a ship within S:`,
+      foes.map(o=>({label:`${def(o).name} (${mastsUp(o)} masts)`,value:o.uid,primary:true}))));
     if(!foe) return;
-    ship.actionUsed=true;
+    ship.actionUsed=true; ship.lastActionType="move";
+    log(`⚔️ ${def(ship).name} initiates a boarding party against ${def(foe).name} within S, without ramming (Wesley).`);
     await resolveBoarding(ship, foe, ship);
     updateChrome(); draw();
   });
-  on("#act-extra", ()=>{
-    ship.extraUsed=true;
-    const r=d6();
-    if (r>=5){ ship.actionUsed=false;
-      log(`🎲 ${def(ship).name} rolls ${r} — extra action!`); }
-    else log(`🎲 ${def(ship).name} rolls ${r} — no extra action.`);
+  on("#act-sboard-move", async ()=>{
+    const foes=G.ships.filter(o=>o.owner!==ship.owner&&!o.sunk&&boardingInRange(ship,o));
+    if(!foes.length) return;
+    const foe=foes.length===1?foes[0]:shipById(await showModal("Board within S",
+      `${def(ship).name} boards without ramming (Wesley). Choose a ship within S:`,
+      foes.map(o=>({label:`${def(o).name} (${mastsUp(o)} masts)`,value:o.uid,primary:true}))));
+    if(!foe) return;
+    G.mode=null; G.moveCtx=null;
+    ship.actionUsed=true; ship.lastActionType="move";
+    ship.dockedId=dockingIsland(ship)?.id||null;
+    log(`⚔️ ${def(ship).name} initiates a boarding party against ${def(foe).name} within S, without ramming (Wesley).`);
+    await resolveBoarding(ship, foe, ship);
     updateChrome(); draw();
+  });
+  document.querySelectorAll("[data-extra-src]").forEach(el=>el.onclick=async ()=>{
+    const src=extraActionSources(ship).find(x=>x.key===el.dataset.extraSrc);
+    if (src) await rollExtraSource(ship,src);
+  });
+  on("#act-sac", async ()=>{
+    ensureCrewState(ship);
+    const sacIdx=ship.crew.findIndex((id,i)=>crewActive(ship,i)&&crewDef(id)&&
+      crewFx(crewDef(id)).fx.sacrificeCrewExtraAction);
+    if (sacIdx<0) return;
+    const targets=ship.crew.map((id,i)=>i).filter(i=>i!==sacIdx &&
+      !crewProtectedFromElimination(ship,i) &&
+      !(crewDef(ship.crew[i])&&crewFx(crewDef(ship.crew[i])).fx.ransom));
+    if (!targets.length) return;
+    const idx=targets.length===1?targets[0]:await showModal(
+      `${crewDef(ship.crew[sacIdx]).name}`,
+      `Eliminate one of ${def(ship).name}'s crew to give her an extra action. Choose:`,
+      targets.map(i=>({label:`${crewDef(ship.crew[i]).name} (${crewDef(ship.crew[i]).pts} pts)`,value:i})));
+    if (idx===undefined||idx===null) return;
+    const sacName=crewDef(ship.crew[sacIdx]).name;
+    const result=eliminateCrewAt(ship,idx,{byEnemy:false});
+    if (result!=="eliminated"){
+      log(`⚠️ No crew was eliminated, so ${def(ship).name} gains no extra action.`);
+      updateChrome(); draw(); return;
+    }
+    ship.sacUsed=true;
+    grantSecondAction(ship,sacName,false);
+    updateChrome(); draw();
+  });
+  document.querySelectorAll("[data-marine]").forEach(el=>el.onclick=()=>{
+    G.mode="marine"; G.marineCtx={shipId:ship.uid,marineId:el.dataset.marine};
+    hint(`${crewDef(el.dataset.marine).name} (Marine 2S gun): click an enemy ship within S. Click the ship again to cancel.`);
+    updateChrome(); draw();
+  });
+  on("#act-look", async ()=>{ await lookAtTreasure(ship); });
+  document.querySelectorAll("[data-reveal]").forEach(el=>el.onclick=async ()=>{
+    await revealCrew(ship,+el.dataset.reveal);
   });
   on("#act-cancel", ()=>{
     const foe=G.ships.find(o=>o.owner!==ship.owner&&!o.sunk&&dist(ship,o)<=S_LEN);
@@ -1121,15 +1693,16 @@ function renderInspector(){
     log(`🚫 ${def(ship).name} cancels ${def(foe).name}'s ability this turn.`);
     updateChrome(); draw();
   });
-  on("#act-loadfrom", ()=>{
+  on("#act-loadfrom", async ()=>{
     const foe=G.ships.find(o=>o.uid!==ship.uid&&!o.sunk&&o.treasure.length&&shipsTouch(ship,o)&&
-      (!fx(ship).loadFromFaction || def(o).faction===fx(ship).loadFromFaction));
+      (!fxAll(ship).loadFromFaction || def(o).faction===fxAll(ship).loadFromFaction));
     if(!foe) return;
     ship.filchUsed=true;
     const take=Math.min(cargoFree(ship), foe.treasure.length);
     ship.treasure.push(...foe.treasure.splice(0,take)); sfx("coin");
     log(`🪙 ${def(ship).name} loads ${take} treasure coin(s) from ${def(foe).name}.`);
     updateChrome(); draw();
+    if (take>0) await maybeMoveAfterLoad(ship);
   });
   on("#act-ghost", ()=>{ ship.ghost=!ship.ghost; sfx("ghost");
     log(`👻 ${d.name} ${ship.ghost?"becomes ghostly — she ignores islands and ships while moving, but cannot dock, ram or board.":"is solid again."}`);
@@ -1145,25 +1718,26 @@ function renderInspector(){
     hint("Schooner: click the direction her bow should swing to, rotating on her stern."); draw(); });
 }
 function isPinned(ship){
-  if (!ship.pinnedBy || fx(ship).noPin) return false;
+  if (!ship.pinnedBy || fxAll(ship).noPin) return false;
   const other = shipById(ship.pinnedBy);
   if (!other || other.sunk || mastsUp(other)===0) { ship.pinnedBy=null; return false; }
   if (!bowTouchesShip(ship, other)) { ship.pinnedBy=null; return false; }
   return true;
 }
 function moveSegments(ship){
+  const all=fxAll(ship);
   let segs;
   if (ship.towingId) segs = ["S"];
-  else if (mastsUp(ship)===0 && (hasCrew(ship,"oarsman") || fx(ship).derelictMove)) segs = ["S"];
-  else if (fx(ship).slowAtLimit && cargoFree(ship)<=0) segs = ["S"];
+  else if (mastsUp(ship)===0 && (hasCrew(ship,"oarsman") || all.derelictMove)) segs = ["S"];
+  else if (all.slowAtLimit && cargoFree(ship)<=0) segs = ["S"];
   else if (ship.fearSlowed){ segs=["S"]; }
   else segs = [...def(ship).move];
-  if (fx(ship).plusSNoCargo && cargoUsed(ship)===0) segs.push("S");
-  if (fx(ship).captainMoveL && hasCrew(ship,"captain")) segs.push("L");
-  if (fx(ship).plusLFullMasts && mastsUp(ship)===def(ship).masts) segs.push("L");
-  if (fx(ship).captainMoveS && hasCrew(ship,"captain")) segs.push("S");
-  if (fx(ship).plusSFullMasts && mastsUp(ship)===def(ship).masts) segs.push("S");
-  if (fx(ship).plusSNearEnemy && G && G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(o,ship)<=S_LEN)) segs.push("S");
+  if (all.plusSNoCargo && cargoUsed(ship)===0) segs.push("S");
+  if (all.captainMoveL && hasCrew(ship,"captain")) segs.push("L");
+  if (all.plusLFullMasts && mastsUp(ship)===def(ship).masts) segs.push("L");
+  if (all.captainMoveS && hasCrew(ship,"captain")) segs.push("S");
+  if (all.plusSFullMasts && mastsUp(ship)===def(ship).masts) segs.push("S");
+  if (all.plusSNearEnemy && G && G.ships.some(o=>o.owner!==ship.owner&&!o.sunk&&dist(o,ship)<=S_LEN)) segs.push("S");
   if (hasCrew(ship,"helmsman")) segs.push("S");
   return segs;
 }
@@ -1333,7 +1907,7 @@ function drawNow(){
       def(s).cannons.forEach((cannon,i)=>{
         if (!s.mastsUp[i]) return;
         const mast=mastPos(s,i), range=SEG_LEN[cannon[1]];
-        for (const radius of fx(s).doubleRange ? [range,range*2] : [range]){
+        for (const radius of fxAll(s).doubleRange ? [range,range*2] : [range]){
           c.beginPath(); c.arc(mast.x,mast.y,radius,0,2*Math.PI); c.stroke();
         }
       });
@@ -1899,6 +2473,13 @@ function handleClick(p){
     sailSegment(p); return;
   }
   if (G.mode==="schooner"){ schoonerRotate(p); return; }
+  if (G.mode==="marine" && G.marineCtx){
+    const mShip=shipById(G.marineCtx.shipId);
+    if (ship && ship.owner!==G.turn && mShip){
+      resolveMarineShoot(mShip, G.marineCtx.marineId, ship); return;
+    }
+    G.mode=null; G.marineCtx=null; hint(""); updateChrome(); draw(); return;
+  }
   if (G.mode==="shoot"){
     if (ship && ship.owner!==G.turn){ resolveShoot(s, ship); return; }
     if (ship && ship.owner===G.turn){ hoverShoot=false; G.mode=null; G.moveCtx=null;
@@ -1917,14 +2498,15 @@ function handleClick(p){
 }
 
 /* ---------- actions ---------- */
-function startMove(ship){
+function startMove(ship, segmentsOverride=null, opts={}){
   if (G.mode==="move" && G.moveCtx && G.moveCtx.shipId===ship.uid && !G.moveCtx.moved){
     cancelMove(); return;
   }
   pushUndo();
   G.mode = "move";
-  G.moveCtx = { shipId: ship.uid, segments: moveSegments(ship), idx: 0,
-    schoonerUsed:false, moved:false, captainShot:false, wasDockedId: ship.dockedId };
+  G.moveCtx = { shipId: ship.uid, segments: segmentsOverride||moveSegments(ship), idx: 0,
+    schoonerUsed:false, moved:false, captainShot:false, wasDockedId: ship.dockedId,
+    freeMove:!!opts.freeMove };
   ship.dockedId = null;
   { const bow=bowPos(ship), seg=G.moveCtx.segments[0];
     moveTarget={x:bow.x+Math.cos(ship.heading)*SEG_LEN[seg],
@@ -1944,6 +2526,7 @@ function cancelMove(){
   const ctx=G.moveCtx; if (!ctx) return;
   const ship=shipById(ctx.shipId);
   if (ship && !ctx.moved) ship.dockedId = ctx.wasDockedId;
+  if (ship && ctx.freeMove && !ctx.moved) ship.moveAfterLoadUsed=false;
   G.mode=null; G.moveCtx=null;
   undoStack.pop();   // nothing happened, drop the snapshot startMove took
   hint(""); updateChrome(); draw();
@@ -2163,7 +2746,7 @@ function schoonerRotate(p){
 async function finishMove(){
   const ctx=G.moveCtx, ship=shipById(ctx.shipId);
   G.mode=null; G.moveCtx=null;
-  ship.actionUsed=true;
+  ship.actionUsed=true; ship.lastActionType="move";
   const docked=dockingIsland(ship);
   if (!docked && !ship.ghost && G.islands.some(isle=>isle.homeOf===1-ship.owner && bowTouchesIsland(ship,isle)))
     log(`🚫 ${def(ship).name} cannot dock at the enemy home island.`);
@@ -2173,7 +2756,7 @@ async function finishMove(){
     log(`⚓ ${def(ship).name} docks at ${docked.homeOf===ship.owner?"her home island":"a wild island"}.`);
     if (ship.towingId){ const t=shipById(ship.towingId); if(t) t.dockedId=docked.id; }
     if (docked.homeOf===ship.owner) unloadTreasure(ship);
-    if (docked.homeOf===1-ship.owner && fx(ship).hiRaider && cargoFree(ship)>0 &&
+    if (docked.homeOf===1-ship.owner && fxAll(ship).hiRaider && cargoFree(ship)>0 &&
         G.players[1-ship.owner].gold>0){
       const take=Math.min(4, G.players[1-ship.owner].gold);
       G.players[1-ship.owner].gold-=take; ship.treasure.push(take);
@@ -2182,12 +2765,31 @@ async function finishMove(){
     if (checkWin()) { updateChrome(); draw(); return; }
     // free explore: own token, or Explorer crew dock-and-explore
     if (docked.homeOf===null && docked.coins.length &&
-        (docked.exploredBy.includes(ship.owner) || hasCrew(ship,"explorer") || fx(ship).dockExplore)){
+        (docked.exploredBy.includes(ship.owner) || hasCrew(ship,"explorer") || fxAll(ship).dockExplore)){
       await exploreIsland(ship, docked, true);
     }
   }
+  // Wesley: board within S as part of the move, without ramming.
+  let wesleyBoarded=false;
+  if (ctx.moved && !ship.ghost && fxAll(ship).sBoardNoRam && !G.over){
+    const foes=G.ships.filter(o=>o.owner!==ship.owner && !o.sunk && !def(o).creature &&
+      boardingInRange(ship,o) && !shipsTouch(ship,o));
+    if (foes.length){
+      const foe=isComputer(ship.owner)
+        ? (mastsUp(ship)>=mastsUp(foes[0]) ? foes[0] : null)
+        : shipById(await showModal("Board within S (Wesley)",
+            `${def(ship).name} may initiate a boarding party against a ship within S, without ramming. The boarded ship may not use boarding bonuses.`,
+            [...foes.map(o=>({label:`Board ${def(o).name} (${mastsUp(o)} masts)`,value:o.uid,primary:true})),
+             {label:"Don't board",value:null}]));
+      if (foe){
+        wesleyBoarded=true;
+        log(`⚔️ ${def(ship).name} initiates a boarding party against ${def(foe).name} within S, without ramming (Wesley).`);
+        await resolveBoarding(ship, foe, ship);
+      }
+    }
+  }
   // ram?
-  if (!ship.ghost && !def(ship).creature && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
+  if (!wesleyBoarded && !ship.ghost && !def(ship).creature && mastsUp(ship)>0 && !(mastsUp(ship)===0&&hasCrew(ship,"oarsman"))){
     const victim = G.ships.find(o=>o.owner!==ship.owner && !o.sunk && !def(o).creature && (bowTouchesShip(ship,o)||shipsTouch(ship,o)));
     if (victim && ctx.moved) await resolveRam(ship, victim);
   }
@@ -2211,15 +2813,15 @@ async function finishMove(){
   }
   // Captain: move and then shoot as part of the same move action.
   // No popup — her Shoot button simply stays available.
-  if (ctx.moved && hasCrew(ship,"captain") && mastsUp(ship)>0 &&
-      !(fx(ship).noShootTreasure && ship.treasure.length) && !G.over){
+  if (ctx.moved && !ctx.freeMove && hasCrew(ship,"captain") && mastsUp(ship)>0 &&
+      !(fxAll(ship).noShootTreasure && ship.treasure.length) && !G.over){
     ship.captainShootPending = true;
     hint(`${def(ship).name}'s Captain lets her shoot after moving — use her Shoot button when ready.`);
   } else hint("");
   updateChrome(); draw();
 }
 function traderSwap(ship){
-  if (!fx(ship).trader || !ship.treasure.length) return;
+  if (!fxAll(ship).trader || !ship.treasure.length) return;
   const others=G.islands.filter(i=>i.homeOf===null&&i.coins.length);
   if (!others.length) return;
   const isle=others[Math.floor(Math.random()*others.length)];
@@ -2230,7 +2832,7 @@ function traderSwap(ship){
 }
 function unloadTreasure(ship){
   if (!ship.treasure.length) return;
-  const total = ship.treasure.reduce((a,b)=>a+b,0) + (fx(ship).treasureBonus||0);
+  const total = ship.treasure.reduce((a,b)=>a+b,0) + (fxAll(ship).treasureBonus||0);
   G.players[ship.owner].gold += total;
   sfx("coin");
   log(`🪙 ${def(ship).name} unloads ${ship.treasure.length} coin(s) worth <b>${total} gold</b> at home. ` +
@@ -2254,13 +2856,26 @@ function repairShip(ship){
   const i = ship.mastsUp.indexOf(false);
   if (i<0) return;
   pushUndo();
-  ship.mastsUp[i]=true; ship.actionUsed=true;
+  ship.mastsUp[i]=true; ship.actionUsed=true; ship.lastActionType="repair";
   sfx("repair");
   log(`🔨 ${def(ship).name} repairs mast ${i+1} (${def(ship).cannons[i]}).`);
   updateChrome(); draw();
 }
 async function exploreIsland(ship, isle, free=false){
-  if (!free){ pushUndo(); ship.actionUsed=true; }
+  if (!free){ pushUndo(); ship.actionUsed=true; ship.lastActionType="explore"; }
+  // Crew left on an island (e.g. by Robinson) can be loaded by exploring.
+  if (Array.isArray(isle.crew) && isle.crew.length){
+    const remaining=[];
+    for (const entry of isle.crew){
+      const c=crewDef(entry.id);
+      if (c && (c.cargo??1)<=cargoFree(ship) &&
+          !ship.crew.some(id=>crewDef(id)?.name===c.name)){
+        addCrew(ship,entry.id,entry.faceUp!==false);
+        log(`🧭 ${def(ship).name} loads ${c.name} from the island.`);
+      } else remaining.push(entry);
+    }
+    isle.crew=remaining;
+  }
   if (!isle.exploredBy.includes(ship.owner)) isle.exploredBy.push(ship.owner);
   if (!isle.coins.length){
     log(`🧭 ${def(ship).name} explores — no treasure left on this island.`);
@@ -2273,7 +2888,9 @@ async function exploreIsland(ship, isle, free=false){
     ship.treasure.push(...take);
     if (take.length) sfx("loot");
     log(`🧭 ${def(ship).name} explores and loads ${take.length} coin(s). ${isle.coins.length} coin(s) remain on the island.`);
-    updateChrome(); draw(); return;
+    updateChrome(); draw();
+    if (take.length && !free) await maybeMoveAfterLoad(ship);
+    return;
   }
   const picked = new Set();
   await new Promise(resolve=>{
@@ -2311,6 +2928,7 @@ async function exploreIsland(ship, isle, free=false){
   if (taken.length) sfx("loot");
   log(`🧭 ${def(ship).name} explores and loads ${taken.length} coin(s). ${isle.coins.length} coin(s) remain on the island.`);
   updateChrome(); draw();
+  if (taken.length && !free) await maybeMoveAfterLoad(ship);
 }
 
 /* ---------- shooting ---------- */
@@ -2321,19 +2939,20 @@ function startShoot(ship){
   updateChrome(); draw();
 }
 function cannonShots(ship, target){
-  const shots=[], e=fx(ship), te=fx(target);
+  const shots=[], e=fxAll(ship), te=fxAll(target);
   const atHome=islandById(target.dockedId)?.homeOf===target.owner;
   const homeRestriction=atHome ? "Protected at home island" : null;
   const closeRestriction=te.closeImmune && dist(ship,target)<S_LEN ? "Immune to ships within S" : null;
   const targetOutline=shotShipOutline(target), targetEdges=shotEdges(targetOutline);
-  def(ship).cannons.forEach((c,i)=>{
+  def(ship).cannons.forEach((c0,i)=>{
     if (!ship.mastsUp[i]) return;
+    const c=e.allCannonsL ? c0[0]+"L" : c0; // all cannons have L range
     const from=mastPos(ship,i), range=SEG_LEN[c[1]];
     const restriction=homeRestriction || closeRestriction ||
       (te.lRangeImmune && c[1]==="L" ? "Immune to L cannons" : null);
     const path=cannonPath(ship,target,from,i,range,range*(e.doubleRange?2:1),
       targetEdges,targetOutline,e.noBlockLoF,restriction);
-    const longship=e.keywords.has("Longship");
+    const longship=fx(ship).keywords.has("Longship");
     const shot={mast:i,rank:+c[0],range:c[1],label:c,...path};
     shots.push(shot);
     if (longship){
@@ -2414,6 +3033,7 @@ async function resolveShoot(ship, target){
   G.moveCtx=null;
   if (!hadSnapshot) pushUndo();
   if (!wasCaptain) ship.actionUsed=true;
+  ship.lastActionType="shoot";
   ship.captainShootPending=false;
   const bonus = cannonBonus(ship, target);
   let hits=0; const rolls=[];
@@ -2452,23 +3072,35 @@ async function resolveShoot(ship, target){
       [{label:"Hold fire",value:false},{label:"Shoot again",value:true,primary:true}]);
     if (yes){ ship.cannoneerUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(best,h); }
   }
-  if (missed.length && (fx(ship).rerollAny || fx(ship).rerollMiss) && !ship.rerollUsed){
+  if (missed.length && (fxAll(ship).rerollAny || fxAll(ship).rerollMiss) && !ship.rerollUsed){
     const best = missed.sort((a,b)=>a.rank-b.rank)[0];
     const yes = isComputer(ship.owner) ? true : await showModal("Reroll",
       `${def(ship).name} may reroll one missed cannon (${best.label}). Reroll?`,
       [{label:"Keep the miss",value:false},{label:"Reroll",value:true,primary:true}]);
-    if (yes){ ship.rerollUsed=true; const h=rollShot(best); if (h) hits++; await animateShot(best,h); }
+    if (yes){ ship.rerollUsed=true; const h=rollShot(best); if (h) hits++;
+      if (h) missed=missed.filter(x=>x!==best);
+      await animateShot(best,h); }
+  }
+  if (missed.length && madameShip(ship.owner)){
+    const best = missed.sort((a,b)=>a.rank-b.rank)[0];
+    const r2=await maybeMadameReroll(ship.owner,`the missed ${best.label} cannon roll`);
+    if (r2!==null){
+      const h=r2!==1 && (best.needSix ? r2===6 : (r2+bonus)>best.rank);
+      rolls.push(`${best.label} (Madame reroll): 🎲${r2}${bonus?"+"+bonus:""} ${h?"💥 HIT":"miss"}`);
+      if (h) hits++;
+      await animateShot(best,h);
+    }
   }
   log(`💥 ${def(ship).name} fires on ${def(target).name} — ${rolls.join(" · ")}`);
   target.shotAtTurn = G.turnNum*2+G.turn;
   await applyHits(ship, target, hits);
   await specialShot(ship, target, hits);
-  if (fx(ship).mastLossOn1 && rolledOnes && mastsUp(ship)>0){
+  if (fxAll(ship).mastLossOn1 && rolledOnes && mastsUp(ship)>0){
     const standing=ship.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     ship.mastsUp[standing[standing.length-1]]=false;
     log(`💥 ${def(ship).name} rolled a 1 and eliminates one of her own masts!`);
   }
-  if (fx(ship).reverseCaptain && !ship.sunk && mastsUp(ship)>0){
+  if (fxAll(ship).reverseCaptain && !ship.sunk && mastsUp(ship)>0){
     log(`🧭 ${def(ship).name} may move as a free action after shooting (Reverse Captain).`);
     ship.actionUsed=false; ship.reverseMoveOnly=true;
     selectShip(ship);
@@ -2503,9 +3135,10 @@ async function specialShot(ship, target, hits){
   } else if (choice==="stinkpot"){
     target.abilityCancelled=true;
     log(`🤢 ${def(target).name}'s crew cannot use abilities next turn (stinkpot).`);
-  } else if (choice==="grapeshot" && target.crew.length && !fx(target).crewProtected){
-    const lost=target.crew.splice(Math.floor(Math.random()*target.crew.length),1)[0];
-    log(`🍇 Grape shot eliminates ${crewDef(lost).name} from ${def(target).name}!`);
+  } else if (choice==="grapeshot" && eligibleCrewIndices(target).length){
+    const elig=eligibleCrewIndices(target);
+    log(`🍇 Grape shot hits ${def(target).name}'s crew!`);
+    eliminateCrewAt(target,elig[Math.floor(Math.random()*elig.length)],{byEnemy:true});
   } else if (choice==="exploding" && mastsUp(target)>0){
     const st=target.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     target.mastsUp[st[st.length-1]]=false;
@@ -2514,10 +3147,11 @@ async function specialShot(ship, target, hits){
     await resolveBoarding(ship, target, ship);
   }
 }
-async function applyHits(ship, target, hits){
+async function applyHits(ship, target, hits, opts={}){
   if (hits>0){ setTimeout(()=>sfx("hit"),260); setTimeout(()=>sfx("mast"),620); }
   if (hits<=0){ sfx("miss"); log(`🌊 No hits on ${def(target).name}.`); return; }
-  if (fx(target).ignoreFirstHit && mastsUp(target)===def(target).masts &&
+  await robinsonHitResponse(target);
+  if (fxAll(target).ignoreFirstHit && mastsUp(target)===def(target).masts &&
       !target.ignoreHitUsed){
     target.ignoreHitUsed=true; hits--;
     log(`🛡️ ${def(target).name} ignores the first hit (all masts standing).`);
@@ -2525,19 +3159,21 @@ async function applyHits(ship, target, hits){
   }
   if (mastsUp(target)===0){ await sinkShip(ship,target); return; }
   let mastsToLose = hits;
-  if (fx(target).twoHitsPerMast){
+  if (fxAll(target).twoHitsPerMast){
     mastsToLose = Math.floor(hits/2);
     log(`🛡️ ${def(target).name} needs two hits per mast: ${hits} hit(s) → ${mastsToLose} mast(s) lost.`);
     if (!mastsToLose) return;
   }
-  if (fx(ship).doubleMastHit) mastsToLose = hits*2;
+  if (!opts.marine && fxAll(ship).doubleMastHit) mastsToLose = hits*2;
   // Soleil Royal crew kill, once per turn
-  if (fx(ship).crewKillOnHit && !ship.crewKillUsed && target.crew.length){
+  if (!opts.marine && fxAll(ship).crewKillOnHit && !ship.crewKillUsed &&
+      eligibleCrewIndices(target).length){
     ship.crewKillUsed=true;
-    const lost = target.crew.splice(Math.floor(Math.random()*target.crew.length),1)[0];
-    sfx("crewkill"); log(`⚔️ ${def(ship).name} also eliminates ${crewDef(lost).name} from ${def(target).name}.`);
+    const elig=eligibleCrewIndices(target);
+    log(`⚔️ ${def(ship).name} also hits ${def(target).name}'s crew.`);
+    eliminateCrewAt(target,elig[Math.floor(Math.random()*elig.length)],{byEnemy:true});
   }
-  if (fx(ship).cargoKillOnHit && target.treasure.length){
+  if (!opts.marine && fxAll(ship).cargoKillOnHit && target.treasure.length){
     const lost=target.treasure.splice(Math.floor(Math.random()*target.treasure.length),1)[0];
     log(`🪙 ${def(ship).name} also eliminates a treasure coin (${lost} gold) from ${def(target).name}.`);
   }
@@ -2559,8 +3195,8 @@ async function applyHits(ship, target, hits){
     let idx;
     if (standing.length===1 || mastsToLose-k>=standing.length) idx=standing[0];
     else {
-      const chooser = fx(ship).chooseMast ? ship.owner : target.owner;
-      idx = isComputer(chooser) ? computerMastChoice(target, standing, fx(ship).chooseMast)
+      const chooser = (!opts.marine && fxAll(ship).chooseMast) ? ship.owner : target.owner;
+      idx = isComputer(chooser) ? computerMastChoice(target, standing, !opts.marine && fxAll(ship).chooseMast)
         : await showMastChoice(target, standing, "Mast eliminated",
         `${poss(chooser)} choice: which mast does ${def(target).name} lose?`, chooser);
     }
@@ -2571,8 +3207,45 @@ async function applyHits(ship, target, hits){
     log(`🪵 ${def(target).name} is derelict! She can be towed/captured, repaired at home, or sunk by one more hit.`);
   checkWin();
 }
+async function robinsonHitResponse(target){
+  ensureCrewState(target);
+  const ri=target.crew.findIndex((id,i)=>crewActive(target,i)&&crewDef(id)&&
+    crewFx(crewDef(id)).fx.hitMoveCrew);
+  if (ri<0 || target.sunk) return;
+  const threshold=crewFx(crewDef(target.crew[ri])).fx.hitMoveCrewThreshold||5;
+  const r=d6();
+  log(`🎲 Robinson: ${def(target).name} was hit and rolls ${r} (needs ${threshold}-6).`);
+  if (r<threshold) return;
+  const others=target.crew.map((id,i)=>i).filter(i=>i!==ri);
+  if (!others.length){ log(`🎲 Robinson: no other crew aboard to move.`); return; }
+  const idx=others.reduce((bi,i)=>crewDef(target.crew[i]).pts>crewDef(target.crew[bi]).pts?i:bi,others[0]);
+  const wild=G.islands.filter(i=>i.homeOf===null);
+  if (!wild.length) return;
+  const opponent=1-target.owner;
+  let isle;
+  const localHumanOpponent=!vsComputer && !(typeof online!=="undefined"&&online);
+  if (localHumanOpponent){
+    const v=await showModal("Robinson",
+      `${crewDef(target.crew[idx]).name} (highest point cost) moves to a wild island chosen by the player to ${PLAYER_NAMES[target.owner]}'s left (${PLAYER_NAMES[opponent]}). Choose:`,
+      wild.map((w,i)=>({label:`Wild island ${i+1} (${w.coins.length} coin(s) left)`,value:w.id,primary:true})));
+    isle=islandById(v)||wild[0];
+  } else if (isComputer(opponent)){
+    isle=wild[Math.floor(Math.random()*wild.length)];
+  } else {
+    // Online: the choosing player is on the other device; use the island
+    // farthest from the Robinson ship's home (opponent-favourable).
+    const home=islandById(G.players[target.owner].homeId);
+    isle=wild.slice().sort((a,b)=>dist(b,home)-dist(a,home))[0];
+  }
+  const [movedId]=target.crew.splice(idx,1);
+  const [movedFace]=target.crewFaceUp.splice(idx,1);
+  target.crewFaceDownAt.splice(idx,1);
+  isle.crew=Array.isArray(isle.crew)?isle.crew:[];
+  isle.crew.push({id:movedId,owner:target.owner,faceUp:movedFace!==false});
+  log(`🏝️ Robinson: ${crewDef(movedId).name} moves from ${def(target).name} to a wild island.`);
+}
 async function sinkShip(ship, target){
-  if (fx(target).cannotSink){ log(`🛡️ ${def(target).name} cannot sink! She remains derelict.`); return; }
+  if (fxAll(target).cannotSink){ log(`🛡️ ${def(target).name} cannot sink! She remains derelict.`); return; }
   const gold = target.treasure.reduce((a,b)=>a+b,0);
   if (fx(target).keywords.has("Eternal")){
     const home=islandById(G.players[target.owner].homeId);
@@ -2580,13 +3253,18 @@ async function sinkShip(ship, target){
     target.dockedId=home.id; target.treasure=[];
     log(`👻 ${def(target).name} is Eternal — instead of sinking she appears derelict at her home island. Her treasure is lost.`);
   } else {
+    { const ransomCrew=target.crew.filter(id=>crewDef(id)&&crewFx(crewDef(id)).fx.ransom);
+      if (ransomCrew.length){
+        G.players[ship.owner].gold+=ransomCrew.length;
+        log(`💰 Ransom! ${ransomCrew.map(id=>crewDef(id).name).join(", ")} went down with ${def(target).name} — ${PLAYER_NAMES[ship.owner]} gains ${ransomCrew.length} gold.`);
+      } }
     target.sunk=true; target.dockedId=null;
     (window.__sinking=window.__sinking||[]).push({id:def(target).id,x:target.x,y:target.y,
       heading:target.heading,mastsUp:[...target.mastsUp],len:SHIP_DIMS[def(target).masts][0],t0:performance.now()});
     if (typeof online!=="undefined"&&online) onlineSend({type:"fx-sink",id:def(target).id,x:target.x,y:target.y,heading:target.heading,mastsUp:target.mastsUp,len:SHIP_DIMS[def(target).masts][0]});
     { const t0=performance.now();
       (function fade(){ draw(); if(performance.now()-t0<2600) requestAnimationFrame(fade); })(); }
-    if (fx(ship).repairOnSink && mastsUp(ship)<def(ship).masts){
+    if (fxAll(ship).repairOnSink && mastsUp(ship)<def(ship).masts){
       ship.mastsUp[ship.mastsUp.indexOf(false)]=true;
       log(`🔨 ${def(ship).name} repairs a mast after sinking ${def(target).name}.`);
     }
@@ -2615,7 +3293,7 @@ async function resolveRam(ship, victim){
     if (typeof online!=="undefined"&&online) onlineSend({type:"fx-splinter",x:(bow.x+victim.x)/2,y:(bow.y+victim.y)/2});
     draw(); }
   log(`💢 ${def(ship).name} rams ${def(victim).name}! Ram roll 🎲<span class="dice">${r}</span> vs ${masts} mast(s) remaining.`);
-  if (fx(victim).ramProof) log(`🛡️ Ramming cannot eliminate ${def(victim).name}'s masts.`);
+  if (fxAll(victim).ramProof) log(`🛡️ Ramming cannot eliminate ${def(victim).name}'s masts.`);
   else if (fx(ship).keywords.has("Galley")) log(`🛶 ${def(ship).name} is a Galley — her ram eliminates no mast.`);
   else if (r>masts && masts>0){
     const standing=victim.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
@@ -2628,13 +3306,14 @@ async function resolveRam(ship, victim){
     showToast(`💢 Ram hit — ${def(victim).name} loses a mast!`,2400);
   } else { log(`💢 The ram does no damage.`);
     showToast(`💢 Ram missed — rolled ${r} vs ${masts} masts`,2400); }
-  if (mastsUp(victim)>0 && !fx(ship).noPin && !fx(victim).noPin){
+  if (mastsUp(victim)>0 && !fxAll(ship).noPin && !fxAll(victim).noPin){
     ship.pinnedBy=victim.uid;
     log(`📌 ${def(ship).name} is pinned against ${def(victim).name} until she moves away or is derelict.`);
-    if (fx(victim).pinnedRetaliate && ship.crew.length && !fx(ship).crewProtected){
-      const lost=ship.crew.splice(Math.floor(Math.random()*ship.crew.length),1)[0];
-      log(`⚔️ On being pinned, ${def(victim).name} eliminates ${crewDef(lost).name} from ${def(ship).name}!`);
-      if (fx(victim).pinnedRetaliateMast && mastsUp(ship)>0){
+    if (fxAll(victim).pinnedRetaliate && eligibleCrewIndices(ship).length){
+      const elig=eligibleCrewIndices(ship);
+      log(`⚔️ On being pinned, ${def(victim).name} strikes ${def(ship).name}'s crew!`);
+      eliminateCrewAt(ship,elig[Math.floor(Math.random()*elig.length)],{byEnemy:true});
+      if (fxAll(victim).pinnedRetaliateMast && mastsUp(ship)>0){
         const st=ship.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
         ship.mastsUp[st[st.length-1]]=false;
         log(`⚔️ …and eliminates a mast from ${def(ship).name}!`);
@@ -2664,7 +3343,7 @@ function pickCrewToLose(loser){
   return new Promise(resolve=>{
     $("#modal-title").textContent="Crew eliminated";
     $("#modal-body").innerHTML=`<p>${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.</p>
-      <div class="crewlist" style="margin-top:10px">${loser.crew.map((id,i)=>{
+      <div class="crewlist" style="margin-top:10px">${eligibleCrewIndices(loser).map(i=>{const id=loser.crew[i];
         const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
         return `<span class="crew-square crew-pick" data-i="${i}" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
       }).join("")}</div>`;
@@ -2677,47 +3356,64 @@ function pickCrewToLose(loser){
 async function resolveBoarding(ship, victim, boarder){
   const a=ship, b=victim;
   sfx("board");
-  const ba = fx(b).noBoardingBonusVs && boarder===b ? 0 : boardingBonus(a,b);
-  const bb = fx(a).noBoardingBonusVs && boarder===a ? 0 : boardingBonus(b,a);
-  const [da,db]=await diceRoll([def(a).name,def(b).name],"⚔️ Boarding!");
-  const ra=da+mastsUp(a)+ba, rb=db+mastsUp(b)+bb;
+  const ba = fxAll(b).noBoardingBonusVs && boarder===b ? 0 : boardingBonus(a,b);
+  const bb = fxAll(a).noBoardingBonusVs && boarder===a ? 0 : boardingBonus(b,a);
+  if ((fxAll(a).noBoardingBonusVs && boarder===a) || (fxAll(b).noBoardingBonusVs && boarder===b))
+    log(`⚔️ The boarded ship may not use any boarding bonuses (Wesley).`);
+  let [da,db]=await diceRoll([def(a).name,def(b).name],"⚔️ Boarding!");
+  let ra=da+mastsUp(a)+ba, rb=db+mastsUp(b)+bb;
+  // Madame LaFontaine may reroll her owner's boarding die.
+  for (const side of [a,b]){
+    const mine=side===a?ra:rb, theirs=side===a?rb:ra;
+    if (mine<=theirs && madameShip(side.owner)){
+      const r2=await maybeMadameReroll(side.owner,`${def(side).name}'s boarding roll`);
+      if (r2!==null){
+        if (side===a){ da=r2; ra=da+mastsUp(a)+ba; }
+        else { db=r2; rb=db+mastsUp(b)+bb; }
+      }
+    }
+  }
   log(`⚔️ Boarding! ${def(a).name} rolls ${ra} (d6+${mastsUp(a)} masts${ba?"+"+ba+" ability":""}), ${def(b).name} rolls ${rb} (d6+${mastsUp(b)} masts${bb?"+"+bb+" ability":""}).`);
   if (ra===rb){ log(`⚔️ Boarding is a draw — nothing happens.`); return; }
   const winner = ra>rb?a:b, loser = ra>rb?b:a;
-  if (fx(winner).boardingElimMast && mastsUp(loser)>0){
+  if (fxAll(winner).boardingElimMast && mastsUp(loser)>0){
     const standing=loser.mastsUp.map((up,i)=>up?i:-1).filter(i=>i>=0);
     loser.mastsUp[standing[standing.length-1]]=false;
     log(`🦑 ${def(winner).name} also eliminates a mast from ${def(loser).name}!`);
   }
-  if (fx(winner).boardingKillAll && loser.crew.length){
+  if (fxAll(winner).boardingKillAll && eligibleCrewIndices(loser).length){
     const all = isComputer(winner.owner) ? true : await showModal("Flying Dutchman",
       `${def(winner).name} won the boarding party and may eliminate <b>all</b> crew on ${def(loser).name} instead of the normal result.`,
       [{label:"Normal result",value:false},{label:"Eliminate all crew",value:true,primary:true}]);
-    if (all){ log(`☠️ All crew on ${def(loser).name} are eliminated!`); loser.crew=[]; return; }
+    if (all){ log(`☠️ All crew on ${def(loser).name} are eliminated!`);
+      // Doctor may turn crew face down instead; Robinson cannot be eliminated.
+      for (let i=loser.crew.length-1;i>=0;i--)
+        eliminateCrewAt(loser,i,{byEnemy:true});
+      return; }
   }
-  if (fx(winner).boardingTakeAll && loser.treasure.length && cargoFree(winner)>0){
+  if (fxAll(winner).boardingTakeAll && loser.treasure.length && cargoFree(winner)>0){
     const take=Math.min(cargoFree(winner), loser.treasure.length);
     const coins=loser.treasure.splice(0,take); winner.treasure.push(...coins);
     log(`🪙 ${def(winner).name} takes ${take} treasure coin(s) from ${def(loser).name} (Hoard).`);
     return;
   }
   const canSteal = loser.treasure.length && cargoFree(winner)>0;
-  const choice = isComputer(winner.owner) ? (canSteal ? "treasure" : loser.crew.length ? "crew" : "none")
+  const choice = isComputer(winner.owner) ? (canSteal ? "treasure" : eligibleCrewIndices(loser).length ? "crew" : "none")
     : await showModal("Boarding won",
     `${PLAYER_NAMES[winner.owner]} (<span style="color:${PLAYER_COLORS[winner.owner]}">${def(winner).name}</span>) wins the boarding party. Choose:`
     +(loser.crew.length?`<div class="crewlist" style="margin-top:10px">${loser.crew.map(id=>{
         const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
         return `<span class="crew-square" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
       }).join("")}</div><p class="fine">Crew aboard ${def(loser).name} — hover for effects.</p>`:""),
-    [ ...(loser.crew.length?[{label:"Eliminate one crew",value:"crew"}]:[]),
+    [ ...(eligibleCrewIndices(loser).length?[{label:"Eliminate one crew",value:"crew"}]:[]),
       ...(canSteal?[{label:"Steal one treasure",value:"treasure",primary:true}]:[]),
       {label:"Take nothing",value:"none"} ]);
   if (choice==="crew"){
-    const idx = loser.crew.length===1 ? 0
-      : isComputer(loser.owner) ? loser.crew.reduce((bi,id,i)=>crewDef(id).pts<crewDef(loser.crew[bi]).pts?i:bi,0)
+    const elig=eligibleCrewIndices(loser);
+    const idx = elig.length===1 ? elig[0]
+      : isComputer(loser.owner) ? elig.reduce((bi,i)=>crewDef(loser.crew[i]).pts<crewDef(loser.crew[bi]).pts?i:bi,elig[0])
       : await pickCrewToLose(loser);
-    const lost=loser.crew.splice(idx,1)[0];
-    sfx("crewkill"); log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
+    eliminateCrewAt(loser,idx,{byEnemy:true});
   } else if (choice==="treasure"){
     const idx = loser.treasure.length===1 ? 0
       : isComputer(winner.owner) ? loser.treasure.indexOf(Math.max(...loser.treasure))
@@ -2778,6 +3474,9 @@ function endTurn(){
     s.actionUsed=false; s.cannoneerUsed=false; s.crewKillUsed=false;
     s.ignoreHitUsed=false; s.ghost=false; s.rerollUsed=false;
     s.reverseMoveOnly=false; s.filchUsed=false; s.cancelUsed=false; s.abilityCancelled=false; s.extraUsed=false; s.specialUsed=false;
+    s.extraUsedKeys={}; s.marineUsedKeys={}; s.twoActions=false; s.secondActionUsed=false;
+    s.satPending=false; s.sameActionOnly=null; s.sacUsed=false; s.lookUsed=false;
+    s.moveAfterLoadUsed=false; s.lastActionType=null;
     s.dockedAtTurnStart = s.dockedId;
     isPinned(s);
   }
@@ -2936,7 +3635,7 @@ function loadTeams(){
 }
 let teams=loadTeams();
 function saveTeams(){ try{localStorage.setItem("pirates-teams-v1",JSON.stringify(teams));}catch(e){} }
-function teamPoints(t){ return t.ships.reduce((n,f)=>n+shipDef(f.defId).pts+f.crew.reduce((m,id)=>m+crewDef(id).pts,0),0); }
+function teamPoints(t){ return t.ships.reduce((n,f)=>n+shipDef(f.defId).pts+shipCrewPoints(f.crew),0); }
 function showTeams(mode){
   teamsMode=mode;
   $("#title").classList.add("hidden"); $("#builder").classList.add("hidden");
@@ -2956,19 +3655,20 @@ function showTeams(mode){
       <button data-edit title="Edit"><span class="btn-label">Edit</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><path d="M34 6 l8 8 L18 38 l-10 3 3-10 Z" fill="#d9b45b" stroke="#6b4a12" stroke-width="2.4" stroke-linejoin="round"/><path d="M30 10 l8 8" stroke="#6b4a12" stroke-width="2.4"/><path d="M11 37 l-3 4 4-3 Z" fill="#3a2a16"/></svg></span></button>${mode!=="play"?`<button data-duplicate title="Duplicate"><span class="btn-label">Duplicate</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><rect x="15" y="13" width="24" height="29" rx="3" fill="#e9e2cc" stroke="#d9b45b" stroke-width="3"/><path d="M33 13 V9 a3 3 0 0 0-3-3 H12 a3 3 0 0 0-3 3 v24 a3 3 0 0 0 3 3 h3" fill="none" stroke="#d9b45b" stroke-width="3"/><path d="M20 22 h14 M20 29 h14 M20 36 h9" stroke="#8a7a4a" stroke-width="2.6" stroke-linecap="round"/></svg></span></button><button data-delete title="Delete"><span class="btn-label">Delete</span><span class="btn-icon"><svg class="fleet-ico" viewBox="0 0 48 48"><path d="M10 14 h28 M19 14 V8 h10 v6" fill="none" stroke="#d9b45b" stroke-width="3.4" stroke-linecap="round"/><path d="M13 14 l2.5 27 a3 3 0 0 0 3 3 h11 a3 3 0 0 0 3-3 L35 14 Z" fill="#3a2a16" stroke="#d9b45b" stroke-width="3" stroke-linejoin="round"/><path d="M20 21 v15 M28 21 v15" stroke="#d9b45b" stroke-width="3" stroke-linecap="round"/></svg></span></button>`:""}</div></div>
       <div class="team-ships">${t.ships.map(f=>{
         const d=shipDef(f.defId);
-        const total=d.pts+f.crew.reduce((s,id)=>s+crewDef(id).pts,0);
+        const total=d.pts+shipCrewPoints(f.crew);
         return `<div class="fleet-ship team-ship rarity-${(d.rarity||"Common").toLowerCase()}" style="--ship-bg:url(${shipArt(d)})">
           <div class="fleet-head">
             <span class="pts-flag"><span class="pts-box sm ${f.crew.length?"pts-crew":""}"><b>${total}</b><small>pts</small></span>${ico("flag-"+d.faction.toLowerCase(),"flag-ico-sm")}</span>
             <span class="card-name"><h4>${d.name}</h4></span>
           </div>
-          <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo-f.crew.reduce((s,id)=>s+(crewDef(id)?.cargo??1),0)}</span>
+          <div class="stat-chips"><span>${ico("mast")} ${d.masts}</span><span>${ico("cargo")} ${d.cargo-builderCrewCargo(f.crew)}</span>
             <span>${ico("move")} ${moveHtml(d.move)}</span>
             <span>${d.cannons.length<=3?ico("cannon")+cannonHtml(d.cannons):d.cannons.length===4?cannonHtml(d.cannons):ico("cannon")}</span>
             <span class="info-i" title="${(d.ability||"No ability.").replace(/"/g,"&quot;")}">i</span></div>
-          <div class="crewlist">${f.crew.map(id=>{const c=crewDef(id);
+          <div class="crewlist">${f.crew.map((id,i)=>{const c=crewDef(id);
             const img=window.CREW_IMGS&&window.CREW_IMGS[id];
-            return `<span class="crew-square" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+            const eff=crewEffectivePts(f.crew,i);
+            return `<span class="crew-square" title="${c.name} · ${eff} pts${eff!==c.pts?" (printed "+c.pts+")":""} — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${eff}</b></span>`;
           }).join("")||'<span style="opacity:.6">no crew</span>'}</div>
         </div>`;
       }).join("")||'<p>no ships yet</p>'}</div>`;
@@ -3050,15 +3750,67 @@ let aiClaims=new Set();
 async function aiTurn(){
   if (!G||G.over||G.turn!==1) return;
   aiClaims=new Set();
+  // Admiral's Action rolls at the beginning of the turn.
+  for (const ship of G.ships.filter(s=>s.owner===1&&!s.sunk)){
+    const adm=extraActionSources(ship).find(x=>x.kind==="admiral");
+    if (adm) await rollExtraSource(ship,adm);
+  }
   const order=G.ships.filter(s=>s.owner===1&&!s.sunk)
     .sort((x,y)=>(hasCrew(y,"explorer")?1:0)-(hasCrew(x,"explorer")?1:0));
   for (const ship of order){
     if (!G||G.over||G.turn!==1) return;
     const t0=performance.now();
-    await aiAct(ship);
+    await aiShipTurn(ship);
     await aiPace(t0);
   }
   if (G&&!G.over&&G.turn===1){ const t0=performance.now(); endTurn(); await aiPace(t0); }
+}
+async function aiShipTurn(ship){
+  ensureCrewState(ship);
+  // Reveal face-down crew (Amos brings a crew in; Doctor-saved crew return).
+  for (let i=0;i<ship.crew.length;i++)
+    if (!crewActive(ship,i) && crewDef(ship.crew[i]) &&
+        (crewFx(crewDef(ship.crew[i])).fx.revealCrewMaxPts ||
+         (ship.crewFaceDownAt[i]||0)<turnStamp()))
+      await revealCrew(ship,i);
+  const sat=extraActionSources(ship).find(x=>x.kind==="same");
+  if (sat && !ship.actionUsed) await rollExtraSource(ship,sat);
+  await aiAct(ship);
+  // Extra actions / Marine / free abilities, then act again if granted.
+  for (let guard=0;guard<4;guard++){
+    if (!G||G.over||ship.sunk) return;
+    checkBankedSecond(ship);
+    for (const m of marineCrew(ship)){
+      const foes=G.ships.filter(f=>f.owner!==ship.owner&&!f.sunk)
+        .sort((a,b)=>mastsUp(a)-mastsUp(b));
+      for (const foe of foes)
+        if (await resolveMarineShoot(ship,m.id,foe)) break;
+    }
+    if (fxAll(ship).lookAnyTreasure && !ship.lookUsed) await lookAtTreasure(ship);
+    if (!ship.actionUsed){ await aiAct(ship); continue; }
+    const ea=extraActionSources(ship).find(x=>x.kind==="extra");
+    if (ea){ await rollExtraSource(ship,ea); continue; }
+    // Sacrifice a cheap crew for an extra action.
+    ensureCrewState(ship);
+    const sacIdx=ship.crew.findIndex((id,i)=>crewActive(ship,i)&&crewDef(id)&&
+      crewFx(crewDef(id)).fx.sacrificeCrewExtraAction);
+    if (sacIdx>=0 && !ship.sacUsed && !ship.secondActionUsed){
+      const targets=ship.crew.map((id,i)=>i).filter(i=>i!==sacIdx &&
+        !crewProtectedFromElimination(ship,i) &&
+        !(crewDef(ship.crew[i])&&crewFx(crewDef(ship.crew[i])).fx.ransom) &&
+        crewDef(ship.crew[i]).pts<=2);
+      if (targets.length){
+        const idx=targets.sort((a,b)=>crewDef(ship.crew[a]).pts-crewDef(ship.crew[b]).pts)[0];
+        const sacName=crewDef(ship.crew[sacIdx]).name;
+        if (eliminateCrewAt(ship,idx,{byEnemy:false})==="eliminated"){
+          ship.sacUsed=true;
+          grantSecondAction(ship,sacName,false);
+          continue;
+        }
+      }
+    }
+    break;
+  }
 }
 function aiSailingAim(ship,seg,target,foes,dockingTarget){
   const bow=bowPos(ship), distance=SEG_LEN[seg];
@@ -3110,14 +3862,36 @@ async function aiAct(ship){
   // explore
   if (canExploreShip(ship)&&cargoFree(ship)>0){
     const isle=islandById(ship.dockedId);
-    ship.actionUsed=true;
+    ship.actionUsed=true; ship.lastActionType="explore";
     if (!isle.exploredBy.includes(1)) isle.exploredBy.push(1);
+    if (Array.isArray(isle.crew) && isle.crew.length){
+      const remaining=[];
+      for (const entry of isle.crew){
+        const c=crewDef(entry.id);
+        if (c && (c.cargo??1)<=cargoFree(ship) &&
+            !ship.crew.some(id=>crewDef(id)?.name===c.name)){
+          addCrew(ship,entry.id,entry.faceUp!==false);
+          log(`🧭 ${def(ship).name} loads ${c.name} from the island.`);
+        } else remaining.push(entry);
+      }
+      isle.crew=remaining;
+    }
     const coins=[...isle.coins].sort((a,b)=>b-a);
     let free=cargoFree(ship); const take=[];
     for (const v of coins){ if (free>0){take.push(v);free--;} }
     for (const v of take){ isle.coins.splice(isle.coins.indexOf(v),1); ship.treasure.push(v); }
     log(`🧭 ${def(ship).name} explores and loads ${take.length} coin(s).`);
-    updateChrome(); draw(); return;
+    updateChrome(); draw();
+    if (take.length){
+      await maybeMoveAfterLoad(ship);
+      if (G.mode==="move" && G.moveCtx){
+        const home2=islandById(G.players[ship.owner].homeId);
+        const aim=aiSailingAim(ship,"S",home2,G.ships.filter(f=>f.owner!==ship.owner&&!f.sunk),home2);
+        await sailSegment(aim,home2);
+        if (G.mode==="move") await finishMove();
+      }
+    }
+    return;
   }
   const foes=G.ships.filter(s=>s.owner===0&&!s.sunk);
   const home=islandById(G.players[1].homeId);
@@ -3134,7 +3908,7 @@ async function aiAct(ship){
   }
   if (best&&canShootShip(ship)){ await resolveShoot(ship,best); return; }
   // repair when hurt and able
-  if (mastsUp(ship)<def(ship).masts && (hasCrew(ship,"shipwright")||fx(ship).repairAnywhere||(ship.dockedId&&islandById(ship.dockedId).homeOf===1)) &&
+  if (mastsUp(ship)<def(ship).masts && (hasCrew(ship,"shipwright")||fxAll(ship).repairAnywhere||(ship.dockedId&&islandById(ship.dockedId).homeOf===1)) &&
       (mastsUp(ship)<=1 || (ship.dockedId&&islandById(ship.dockedId).homeOf===1))){
     ship.actionUsed=true;
     const i=ship.mastsUp.findIndex(up=>!up); ship.mastsUp[i]=true;
@@ -3299,7 +4073,10 @@ function maybeAutoPass(){
   const anyAction=mine.some(s=>!s.actionUsed && !(isDerelict(s)&&!canExploreShip(s)&&!(s.dockedId&&islandById(s.dockedId).homeOf===0)));
   const anyShot=mine.some(s=>s.captainShootPending && G.ships.some(f=>f.owner!==0&&!f.sunk&&
     cannonShots(s,f).some(canFireShot)));
-  const anyEffect=mine.some(s=>fx(s).extraAction&&s.actionUsed&&!s.extraUsed);
+  const anyEffect=mine.some(s=>extraActionSources(s).length ||
+    marineCrew(s).length ||
+    (fxAll(s).sacrificeCrewExtraAction && !s.sacUsed && !s.secondActionUsed &&
+      s.crew.length>1));
   if (anyAction||anyShot||anyEffect) return;
   clearTimeout(_autoPassT);
   _autoPassT=setTimeout(()=>{
