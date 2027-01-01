@@ -4033,6 +4033,7 @@ function showShip3D(d){
   function hide(){ tip.classList.remove("show"); cur=null; }
   document.addEventListener("mouseover",e=>{
     const el=e.target.closest("[title],[data-tip],[data-tip-html],[data-cannons]");
+    if(el&&el.classList.contains("kw")){ hide(); return; } // keyword tips have their own system
     if(el&&el!==cur) show(el,e); else if(!el) hide();
   });
   document.addEventListener("mousemove",e=>{ if(cur) place(e); });
@@ -4041,6 +4042,7 @@ function showShip3D(d){
   });
   document.addEventListener("click",e=>{
     const el=e.target.closest("[title],[data-tip],[data-tip-html],[data-cannons]");
+    if(el&&el.classList.contains("kw")){ hide(); return; }
     if(el){
       if(cur===el&&tip.classList.contains("show")&&el.dataset.tapped) { hide(); el.dataset.tapped=""; }
       else { show(el,e); if(cur) cur.dataset.tapped="1"; }
