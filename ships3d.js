@@ -155,7 +155,9 @@ window.Ships3D={
     m=mul(m,scale(sc));
     m=mul(m,rotX(cv._el));
     m=mul(m,rotZ(cv._az));
-    const masts=data.types[id]==='one_mast'?1:parseInt({two_mast:2,three_mast:3,three_large:3,four_mast:4,five_mast:5}[data.types[id]]);
+    const masts={one_mast:1,two_mast:2,three_mast:3,three_large:3,four_mast:4,five_mast:5,
+      schooner_2:2,schooner_3:3,schooner_4:4,blockade_runner:2,galley_2:2,galley_3:3}[data.types[id]]
+      || Object.keys(gm.groups||{}).filter(k=>/^m\d+$/.test(k)).length || 1;
     const drawn=drawShipGL(id,mastsUp||Array(masts).fill(true),m,1);
     if(!drawn) setTimeout(()=>this.preview(cv,id,mastsUp,highlight),250);
     if(highlight!=null){ const only=Array(masts).fill(false); only[highlight]=true;
