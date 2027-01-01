@@ -731,7 +731,12 @@ function shipTouchesIsland(ship, isle){
   const [a,b] = hullSeg(ship);
   return segPointDist(isle, a, b) < isle.r - 18;
 }
-function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + 14; }
+const DOCK_REACH = 14;
+function bowTouchesIsland(ship, isle){ return dist(bowPos(ship), isle) <= isle.r + DOCK_REACH; }
+function dockingIsland(ship, bow=bowPos(ship)){
+  return ship.ghost ? null : G.islands.find(isle=>dist(bow,isle)<=isle.r+DOCK_REACH &&
+    (isle.homeOf!==1-ship.owner || fx(ship).hiRaider));
+}
 // Canon turning: the movement bar is placed at the bow and may be angled any
 // way it doesn't pass under the ship — about 160° for a curved hull, never a
 // full 180° reversal in one segment.
@@ -1271,7 +1276,7 @@ function drawNow(){
       const plan=sailPlan(ship,seg,mouseWorld);
       if (plan && plan.travelled>0 && (plan.hit || G.moveCtx.idx>=G.moveCtx.segments.length-1))
         for (const isle of G.islands)
-          if (dist(plan.nb,isle) <= isle.r+14 && isle.homeOf!==1-ship.owner)
+          if (dist(plan.nb,isle) <= isle.r+DOCK_REACH && isle.homeOf!==1-ship.owner)
             dockingIds.add(isle.id);
     }
   }
@@ -2065,11 +2070,11 @@ function sailPlan(ship, seg, p){
   let heading=Math.atan2(dy,dx);
   let {travelled, hit} = attempt(heading);
   const bowAt=(h,t)=>({x:bow.x+Math.cos(h)*t,y:bow.y+Math.sin(h)*t});
-  if (hit&&hit.type==="island" && dist(bowAt(heading,travelled),hit.isle)>hit.isle.r+14){
+  if (hit&&hit.type==="island" && dist(bowAt(heading,travelled),hit.isle)>hit.isle.r+DOCK_REACH){
     for (const deg of [4,-4,8,-8,12,-12,18,-18,25,-25,35,-35,45,-45]){
       const h=heading+deg*Math.PI/180, r=attempt(h);
       if (r.travelled>0&&r.hit&&r.hit.type==="island"&&r.hit.isle===hit.isle&&
-          dist(bowAt(h,r.travelled),hit.isle)<=hit.isle.r+14){
+          dist(bowAt(h,r.travelled),hit.isle)<=hit.isle.r+DOCK_REACH){
         heading=h; travelled=r.travelled; hit=r.hit; break; }
     }
   }
@@ -2084,7 +2089,7 @@ function sailPlan(ship, seg, p){
   return {bow, heading, travelled, hit, step,
           x:nb.x-Math.cos(heading)*len/2, y:nb.y-Math.sin(heading)*len/2, nb};
 }
-function sailSegment(p){
+function sailSegment(p, dockingTarget=null){
   const ctx = G.moveCtx, ship = shipById(ctx.shipId);
   const seg = ctx.segments[ctx.idx]; if (!seg) return;
   ship.rx=ship.ry=ship.rh=null; // animation is purely aesthetic; snap to true pose
@@ -2112,7 +2117,7 @@ function sailSegment(p){
     log(`⛵ ${def(ship).name} ${hit.type==="island"?"touches an island":hit.type==="ship"?"touches "+def(hit.ship).name:"reaches the edge of the ocean"} and stops.`);
     ctx.idx = ctx.segments.length;   // contact ends the move
   }
-  if (ctx.idx>=ctx.segments.length) return finishMove();
+  if (ctx.idx>=ctx.segments.length || (dockingTarget && dockingIsland(ship,plan.nb)===dockingTarget)) return finishMove();
   else { updateChrome(); startMoveChips(); draw(); }
 }
 function animateShip(ship, from, ms){
@@ -2159,15 +2164,9 @@ async function finishMove(){
   const ctx=G.moveCtx, ship=shipById(ctx.shipId);
   G.mode=null; G.moveCtx=null;
   ship.actionUsed=true;
-  // docking?
-  let docked=null;
-  if (!ship.ghost){
-    for (const isle of G.islands){
-      if (bowTouchesIsland(ship,isle) && (isle.homeOf!==1-ship.owner || fx(ship).hiRaider)){ docked=isle; break; }
-      if (bowTouchesIsland(ship,isle) && isle.homeOf===1-ship.owner)
-        log(`🚫 ${def(ship).name} cannot dock at the enemy home island.`);
-    }
-  }
+  const docked=dockingIsland(ship);
+  if (!docked && !ship.ghost && G.islands.some(isle=>isle.homeOf===1-ship.owner && bowTouchesIsland(ship,isle)))
+    log(`🚫 ${def(ship).name} cannot dock at the enemy home island.`);
   ship.dockedId = docked ? docked.id : null;
   if (docked){
     sfx("dock");
@@ -3052,6 +3051,51 @@ async function aiTurn(){
   }
   if (G&&!G.over&&G.turn===1){ const t0=performance.now(); endTurn(); await aiPace(t0); }
 }
+function aiSailingAim(ship,seg,target,foes,dockingTarget){
+  const bow=bowPos(ship), distance=SEG_LEN[seg];
+  if (aiLevel===1 && !dockingTarget)
+    return {x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
+
+  const aims=[];
+  if (dockingTarget){
+    aims.push(target);
+    const bearing=Math.atan2(target.y-bow.y,target.x-bow.x);
+    // Try the shore directly, then angle in around ships occupying the approach.
+    for (const degrees of [8,-8,16,-16,24,-24,36,-36,50,-50]){
+      const heading=bearing+degrees*Math.PI/180;
+      aims.push({x:bow.x+Math.cos(heading)*distance,y:bow.y+Math.sin(heading)*distance});
+    }
+  }
+  for (let k=0;k<24;k++){
+    const heading=ship.heading+k*Math.PI/12;
+    aims.push({x:bow.x+Math.cos(heading)*distance*1.6,y:bow.y+Math.sin(heading)*distance*1.6});
+  }
+  let bestAim=target, bestScore=-Infinity;
+  for (const aim of aims){
+    const plan=sailPlan(ship,seg,aim);
+    if (!plan || plan.travelled<=0) continue;
+    if (dockingTarget && dockingIsland(ship,plan.nb)===dockingTarget) return aim;
+
+    const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
+    let score=-dist(dockingTarget ? plan.nb : plan,target);
+    if (plan.hit) score-=260;
+    if (plan.travelled<distance*0.55) score-=140;
+    if (dockingTarget){
+      const approach=Math.atan2(target.y-plan.nb.y,target.x-plan.nb.x);
+      score-=Math.abs(angDiff(approach,plan.heading))*28;
+    }
+    for (const foe of foes){
+      const mine=cannonShots(ghost,foe).filter(canFireShot).length;
+      const theirs=cannonShots(foe,ghost).filter(canFireShot).length;
+      score+=mine*(ship.treasure.length?2:14);
+      score-=theirs*(ship.treasure.length||mastsUp(ship)<=2?16:5);
+      if (bowTouchesShip(ghost,foe)) score+=dockingTarget ? -80 : mastsUp(ship)>mastsUp(foe)?120:-80;
+    }
+    if (aiLevel===2) score+=Math.random()*60;
+    if (score>bestScore){ bestScore=score; bestAim=aim; }
+  }
+  return bestAim;
+}
 async function aiAct(ship){
   if (ship.actionUsed) return;
   // explore
@@ -3066,10 +3110,13 @@ async function aiAct(ship){
     log(`🧭 ${def(ship).name} explores and loads ${take.length} coin(s).`);
     updateChrome(); draw(); return;
   }
-  // shoot best target
   const foes=G.ships.filter(s=>s.owner===0&&!s.sunk);
+  const home=islandById(G.players[1].homeId);
+  const canSail=canMoveShip(ship);
+  const returningHome=home && ship.treasure.length && !ship.ghost && canSail;
+  // A ship that can bring gold home saves its action for sailing.
   let best=null,bestScore=-1;
-  for (const foe of foes){
+  for (const foe of returningHome ? [] : foes){
     const shots=cannonShots(ship,foe).filter(canFireShot);
     const exp=shots.reduce((t,s)=>t+(6-s.rank)/6,0);
     const score=(exp*10 + (mastsUp(foe)<=shots.length?6:0) + foe.treasure.length*2 + (6-mastsUp(foe)))
@@ -3085,9 +3132,8 @@ async function aiAct(ship){
     log(`🔨 ${def(ship).name} repairs mast ${i+1}.`);
     updateChrome(); draw(); return;
   }
-  if (!canMoveShip(ship)){ ship.actionUsed=true; return; }
-  // move: home if treasure, else nearest wild island with coins, else enemy (lv3)
-  const home=islandById(G.players[1].homeId);
+  if (!canSail){ ship.actionUsed=true; return; }
+  // Move home with treasure, or look for coins or an enemy.
   let target=null;
   if (ship.treasure.length) target=home;
   else if (cargoFree(ship)<=0) target=foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
@@ -3104,46 +3150,21 @@ async function aiAct(ship){
     else if (wild.length && wild[0].score>-80){ target=wild[0].i; aiClaims.add(target.id); }
     else target=foes.sort((a,b)=>dist(ship,a)-dist(ship,b))[0]||home;
   }
+  const dockingTarget=G.islands.includes(target) && !ship.ghost ? target : null;
   startMove(ship);
-  let guard=0;
-  while (G.mode==="move"&&G.moveCtx&&guard++<6){
-    const seg=G.moveCtx.segments[G.moveCtx.idx]; if (!seg) break;
-    const bow=bowPos(ship);
-    let aim={x:target.x,y:target.y};
-    if (aiLevel===1) aim={x:target.x+(Math.random()-0.5)*500,y:target.y+(Math.random()-0.5)*500};
-    else {
-      // score candidate headings by where sailPlan actually ends up
-      let bestAim=aim,bestScore=-1e9;
-      for (let k=0;k<24;k++){
-        const ang=ship.heading+(k/24)*Math.PI*2;
-        const cand={x:bow.x+Math.cos(ang)*SEG_LEN[seg]*1.6,y:bow.y+Math.sin(ang)*SEG_LEN[seg]*1.6};
-        const plan=sailPlan(ship,seg,cand); if(!plan||plan.travelled<=0) continue;
-        const ghost={...ship,x:plan.x,y:plan.y,heading:plan.heading};
-        let sc=-dist(plan,target)*1.0;
-        if (plan.hit && !(plan.dockId&&target&&plan.dockId===target.id)) sc-=260;
-        if (plan.travelled<SEG_LEN[seg]*0.55) sc-=140;
-        if (plan.dockId) sc+= (target&&plan.dockId===target.id)?900:120;
-        for (const foe of foes){
-          const mine=cannonShots(ghost,foe).filter(canFireShot).length;
-          const theirs=cannonShots(foe,ghost).filter(canFireShot).length;
-          sc+=mine*(ship.treasure.length?2:14);
-          sc-=theirs*(ship.treasure.length||mastsUp(ship)<=2?16:5);
-          if (bowTouchesShip(ghost,foe)) sc+=mastsUp(ship)>mastsUp(foe)?120:-80;
-        }
-        if (aiLevel===2) sc+=Math.random()*60;
-        if (sc>bestScore){bestScore=sc;bestAim=cand;}
-      }
-      aim=bestAim;
-    }
+  while (G.mode==="move" && G.moveCtx){
+    const seg=G.moveCtx.segments[G.moveCtx.idx];
+    if (!seg) break;
+    const aim=aiSailingAim(ship,seg,target,foes,dockingTarget);
     moveTarget=aim;
     const before={x:ship.x,y:ship.y};
-    await sailSegment(aim);
+    await sailSegment(aim,dockingTarget);
     if (ship.x===before.x&&ship.y===before.y) break;
     draw();
   }
   if (G.mode==="move") await finishMove();
   // shoot after move if in range (captain or level>=2 aggression)
-  if (ship.captainShootPending||aiLevel>=2){
+  if (!G.over && (ship.captainShootPending||aiLevel>=2)){
     let b2=null; for (const foe of foes)
       if (cannonShots(ship,foe).some(canFireShot)) b2=foe;
     if (b2) await resolveShoot(ship,b2);
