@@ -3040,7 +3040,6 @@ renderBuilder=function(){
     saveTeams(); }
 };
 $("#bm-teams").onclick=()=>{ $("#builder").classList.add("hidden"); showTeams(teamsMode); };
-$("#bm-title").onclick=()=>{ $("#builder").classList.add("hidden"); showTitle(); };
 $("#bm-rules").onclick=()=>$("#btn-rules").click();
 $("#btn-mute4").onclick=toggleMute;
 $("#fleet-name").addEventListener("input",()=>renderBuilder());
@@ -3571,7 +3570,7 @@ function applyVolumes(){
 (function(){
   const _uc=updateChrome;
   updateChrome=function(){ _uc();
-    const inGame=!!G;
+    const inGame=!!G && $("#title").classList.contains("hidden") && $("#teams").classList.contains("hidden") && $("#builder").classList.contains("hidden");
     const bl=$("#btn-log"), bn=$("#btn-new");
     if (bl) bl.style.display=inGame?"":"none";
     if (bn) bn.style.display=inGame?"":"none";
@@ -4093,3 +4092,25 @@ function firstShipTutorial(){
 
 $("#btn-builder-save").onclick=()=>{ renderBuilder(); saveTeams();
   $("#builder").classList.add("hidden"); showTeams(teamsMode); };
+
+/* Active filter count badge */
+(function(){
+  const upd=()=>{
+    const n=[
+      $("#pool-sort").value!=="",
+      $("#pool-faction").value!=="",
+      +$("#masts-min").value>1||+$("#masts-max").value<5,
+      +$("#move-min").value>0||+$("#move-max").value<5,
+      +$("#cargo-min").value>1||+$("#cargo-max").value<8,
+      +$("#pts-min").value>0||+$("#pts-max").value<25,
+    ].filter(Boolean).length;
+    const b=$("#filter-badge"); if(!b) return;
+    b.textContent=n; b.classList.toggle("hidden",n===0);
+  };
+  ["pool-sort","pool-faction","masts-min","masts-max","move-min","move-max",
+   "cargo-min","cargo-max","pts-min","pts-max"].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el){ el.addEventListener("input",upd); el.addEventListener("change",upd); }
+  });
+  upd();
+})();
