@@ -933,8 +933,8 @@ function updateChrome(){
   else if (typeof online!=="undefined"&&online)
     banner.textContent = `${G.turn===online.myPlayer?"Your":"Opponent's"} turn · round ${G.turnNum}`;
   else banner.textContent = `${poss(G.turn)} turn · round ${G.turnNum}`;
-  $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode &&
-    !(typeof online!=="undefined"&&online&&G.turn!==online.myPlayer));
+  const mySeat=(typeof online!=="undefined"&&online)?online.myPlayer:0;
+  $("#btn-end-turn").disabled = !(G.phase==="play" && !G.over && !G.mode && G.turn===mySeat);
   const ub=$("#btn-undo"); if (ub) ub.disabled = !undoStack.length;
   renderInspector();
 }
@@ -2646,16 +2646,16 @@ async function resolveRam(ship, victim){
   let boarder=null;
   const turnShip = ship.owner===G.turn ? ship : victim;
   const otherShip = turnShip===ship ? victim : ship;
-  const mastLine=`<p class="cargo-big">${def(ship).name}: <b>${mastsUp(ship)}</b> masts &nbsp;vs&nbsp; ${def(victim).name}: <b>${mastsUp(victim)}</b> masts</p>`;
+  const mastLine=`<p class="cargo-big"><span style="color:${PLAYER_COLORS[ship.owner]}">${def(ship).name}</span>: <b>${mastsUp(ship)}</b> masts &nbsp;vs&nbsp; <span style="color:${PLAYER_COLORS[victim.owner]}">${def(victim).name}</span>: <b>${mastsUp(victim)}</b> masts</p>`;
   const aiBoards = t => mastsUp(t) >= mastsUp(t===ship?victim:ship) ||
     ((t===ship?victim:ship).treasure.length > 0 && cargoFree(t) > 0);
   if (isComputer(turnShip.owner) ? aiBoards(turnShip) : await showModal("Boarding party?",
-      `${PLAYER_NAMES[turnShip.owner]} (${def(turnShip).name}): initiate a boarding party?
+      `${PLAYER_NAMES[turnShip.owner]} (<span style="color:${PLAYER_COLORS[turnShip.owner]}">${def(turnShip).name}</span>): initiate a boarding party?
        Each side rolls d6 + masts remaining. Winner eliminates a crew or steals a treasure.`+mastLine,
       [{label:"Pass — opponent may still board",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=turnShip;
   else if (isComputer(otherShip.owner) ? aiBoards(otherShip) : await showModal("Boarding party?",
-      `${PLAYER_NAMES[otherShip.owner]} (${def(otherShip).name}): initiate a boarding party instead?`+mastLine,
+      `${PLAYER_NAMES[otherShip.owner]} (<span style="color:${PLAYER_COLORS[otherShip.owner]}">${def(otherShip).name}</span>): initiate a boarding party instead?`+mastLine,
       [{label:"No boarding",value:false},{label:"Board!",value:true,primary:true}]))
     boarder=otherShip;
   if (!boarder) return;
@@ -2691,7 +2691,7 @@ async function resolveBoarding(ship, victim, boarder){
   const canSteal = loser.treasure.length && cargoFree(winner)>0;
   const choice = isComputer(winner.owner) ? (canSteal ? "treasure" : loser.crew.length ? "crew" : "none")
     : await showModal("Boarding won",
-    `${PLAYER_NAMES[winner.owner]} (${def(winner).name}) wins the boarding party. Choose:`
+    `${PLAYER_NAMES[winner.owner]} (<span style="color:${PLAYER_COLORS[winner.owner]}">${def(winner).name}</span>) wins the boarding party. Choose:`
     +(loser.crew.length?`<div class="crewlist" style="margin-top:10px">${loser.crew.map(id=>{
         const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
         return `<span class="crew-square" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
@@ -2845,7 +2845,7 @@ $("#btn-rules").onclick = ()=>showModal("Pirates CSG — rules summary", `
   <p style="opacity:.75">v1 notes: crew are open information in hotseat play.
   Terrain, forts, sea creatures, events, equipment and unique treasure come later.</p>`,
   [{label:"Back to the ocean",value:true,primary:true}]);
-$("#btn-end-turn").onclick = ()=>{ endTurn(); if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,50); };
+$("#btn-end-turn").onclick = ()=>{ const mySeat=(typeof online!=="undefined"&&online)?online.myPlayer:0; if(!G||G.turn!==mySeat) return; endTurn(); if (G&&G.turn===1&&!G.over) setTimeout(aiTurn,50); };
 $("#btn-undo").onclick = undo;
 $("#btn-mute").onclick = toggleMute;
 const mute2=$("#btn-mute2"); if (mute2) mute2.onclick = toggleMute;
