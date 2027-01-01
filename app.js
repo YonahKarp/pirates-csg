@@ -51,7 +51,7 @@ const ISLAND_IMGS = ["island01.png","island02.png","island03.png","island04.png"
 const PLAYER_NAMES = ["You", "Computer"];
 const poss = p => p===0 ? "Your" : "Computer's";
 let vsComputer = true; // local multiplayer is hidden; the Sail button sets this
-const isComputer = owner => vsComputer && owner === 1;
+const isComputer = owner => vsComputer && owner === 1 && !(typeof online!=="undefined"&&online);
 // Computer mast choices: defender sheds her worst cannon (highest rank, S before L);
 // an attacker with choose-mast takes out the best one (lowest rank, L before S).
 function computerMastChoice(ship, standing, asAttacker){
@@ -2660,6 +2660,20 @@ async function resolveRam(ship, victim){
   if (!boarder) return;
   await resolveBoarding(ship, victim, boarder);
 }
+function pickCrewToLose(loser){
+  return new Promise(resolve=>{
+    $("#modal-title").textContent="Crew eliminated";
+    $("#modal-body").innerHTML=`<p>${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.</p>
+      <div class="crewlist" style="margin-top:10px">${loser.crew.map((id,i)=>{
+        const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
+        return `<span class="crew-square crew-pick" data-i="${i}" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
+      }).join("")}</div>`;
+    $("#modal-actions").innerHTML="";
+    document.querySelectorAll(".crew-pick").forEach(el=>el.onclick=()=>{
+      $("#modal").classList.add("hidden"); resolve(+el.dataset.i); });
+    $("#modal").classList.remove("hidden");
+  });
+}
 async function resolveBoarding(ship, victim, boarder){
   const a=ship, b=victim;
   sfx("board");
@@ -2701,18 +2715,7 @@ async function resolveBoarding(ship, victim, boarder){
   if (choice==="crew"){
     const idx = loser.crew.length===1 ? 0
       : isComputer(loser.owner) ? loser.crew.reduce((bi,id,i)=>crewDef(id).pts<crewDef(loser.crew[bi]).pts?i:bi,0)
-      : await new Promise(resolve=>{
-          $("#modal-title").textContent="Crew eliminated";
-          $("#modal-body").innerHTML=`<p>${PLAYER_NAMES[loser.owner]} chooses which crew ${def(loser).name} loses.</p>
-            <div class="crewlist" style="margin-top:10px">${loser.crew.map((id,i)=>{
-              const c=crewDef(id), img=window.CREW_IMGS&&window.CREW_IMGS[id];
-              return `<span class="crew-square crew-pick" data-i="${i}" title="${c.name} · ${c.pts} pts — ${c.ability}">${img?`<img src="${img}" alt="${c.name}">`:`<span class="crew-initial">${c.name[0]}</span>`}<b class="crew-badge">${c.pts}</b></span>`;
-            }).join("")}</div>`;
-          $("#modal-actions").innerHTML="";
-          document.querySelectorAll(".crew-pick").forEach(el=>el.onclick=()=>{
-            $("#modal").classList.add("hidden"); resolve(+el.dataset.i); });
-          $("#modal").classList.remove("hidden");
-        });
+      : await pickCrewToLose(loser);
     const lost=loser.crew.splice(idx,1)[0];
     sfx("crewkill"); log(`⚔️ ${crewDef(lost).name} on ${def(loser).name} is eliminated.`);
   } else if (choice==="treasure"){
@@ -3765,11 +3768,28 @@ let mastReqSeq=0; const mastPending={};
     }
     return _smc(ship,standing,title,text);
   };
+  const _pcl=pickCrewToLose;
+  pickCrewToLose=function(loser){
+    if (online && loser.owner!==online.myPlayer){
+      return new Promise(resolve=>{
+        const id=++mastReqSeq; mastPending[id]=resolve;
+        onlineSend({type:"crew-req",id,shipUid:loser.uid});
+        showWaiting("Waiting for opponent…","They're choosing which crew to lose.",false,true);
+        const _r=resolve; mastPending[id]=v=>{ $("#modal").classList.add("hidden");
+          $("#modal").classList.remove("center-popup"); _r(v); };
+      });
+    }
+    return _pcl(loser);
+  };
   const _wire=onlineWire;
   onlineWire=function(conn){
     _wire(conn);
     conn.on("data",async m=>{
-      if (m.type==="mast-req"){
+      if (m.type==="crew-req"){
+        const ship=shipById(m.shipUid);
+        const idx=await _pcl(ship);
+        onlineSend({type:"mast-res",id:m.id,idx});
+      } else if (m.type==="mast-req"){
         const ship=shipById(m.shipUid);
         const idx=await _smc(ship,m.standing,m.title,m.text);
         onlineSend({type:"mast-res",id:m.id,idx});

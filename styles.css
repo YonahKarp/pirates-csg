@@ -904,3 +904,8 @@ body.builder-open .game-menu{display:none!important}
 @media (max-width:900px){.team-head .btn-label{display:none}.team-head .btn-icon{display:inline;font-size:20px}}
 
 .fleet-ico{width:26px;height:26px;vertical-align:middle}
+
+#wait-status{font-size:26px;color:#ffd76a;text-shadow:0 0 14px rgba(255,190,60,.85);margin-top:16px;animation:waitpulse 1.6s ease-in-out infinite}
+@keyframes waitpulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+@media (max-width:900px){.gold-coins img{width:34px;height:34px}.gold-big{font-size:30px}.gold-sub{font-size:14px}#gold-toast{padding:12px 20px;max-width:88vw}}
